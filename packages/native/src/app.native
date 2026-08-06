@@ -1,0 +1,253 @@
+<!-- API Monitor — markup over core.ts's Model.
+     Routes (model-driven): wall (cards) · detail (status chart) · config · form.
+     Styling note: built-in components supply NO chrome by default — card/panel
+     must carry background/radius/border-color/padding tokens to read as surfaces.
+     gap is flow-container-only (row/column), never on card/panel. One size per
+     toolbar row. Validate with: native check -->
+<column gap="16" padding="20" grow="1" background="background">
+  <!-- DEBUG status line (always visible, outside any route <if>): confirms the
+       view is rendering and shows boot state. Remove once interaction works. -->
+  <text size="sm" foreground="text_muted">DEBUG: {wallTotal} endpoints · home={hasHome} · route={routeLabel}</text>
+  <!-- top bar: title · route indicator · global actions. Configure lives HERE
+       (always visible, not under any <if>) so navigation is reachable from
+       every route. A route label is shown so a switched-but-empty view is
+       still detectable. -->
+  <row gap="12" padding="12" cross="center" background="surface" radius="lg" border-color="border">
+    <text size="heading"><span weight="bold">API Monitor</span></text>
+    <text size="sm" foreground="text_muted">[{routeLabel}]</text>
+    <text grow="1"></text>
+    <text size="sm" foreground="text_muted">{wallOkCount}/{wallTotal} ok</text>
+    <button size="sm" variant="secondary" on-press="goto_config">Configure</button>
+    <if test="{running}">
+      <button size="sm" variant="ghost" on-press="toggle_running">Pause</button>
+    </if>
+    <else>
+      <button size="sm" variant="primary" on-press="toggle_running">Resume</button>
+    </else>
+  </row>
+
+  <!-- period selector (shown on wall + detail only, where the chart matters) -->
+  <if test="{route == 'wall'}">
+    <row gap="6" cross="center">
+      <text size="sm" foreground="text_muted">Window</text>
+      <button size="sm" variant="outline" on-press="set_window_1h">1h</button>
+      <button size="sm" variant="outline" on-press="set_window_3h">3h</button>
+      <button size="sm" variant="outline" on-press="set_window_12h">12h</button>
+      <button size="sm" variant="outline" on-press="set_window_1d">1d</button>
+      <button size="sm" variant="outline" on-press="set_window_3d">3d</button>
+      <button size="sm" variant="outline" on-press="set_window_7d">7d</button>
+    </row>
+  </if>
+  <if test="{route == 'detail'}">
+    <row gap="6" cross="center">
+      <text size="sm" foreground="text_muted">Window</text>
+      <button size="sm" variant="outline" on-press="set_window_1h">1h</button>
+      <button size="sm" variant="outline" on-press="set_window_3h">3h</button>
+      <button size="sm" variant="outline" on-press="set_window_12h">12h</button>
+      <button size="sm" variant="outline" on-press="set_window_1d">1d</button>
+      <button size="sm" variant="outline" on-press="set_window_3d">3d</button>
+      <button size="sm" variant="outline" on-press="set_window_7d">7d</button>
+    </row>
+  </if>
+
+  <!-- ─────────────────────────────── wall route ───────────────────────── -->
+  <if test="{route == 'wall'}">
+    <scroll grow="1">
+      <column gap="12">
+        <for each="states" as="s" key="endpoint.id">
+          <panel padding="14" background="surface" radius="lg" border-color="border" on-press="open_detail:{s.endpoint.id}">
+            <column gap="8">
+              <!-- title row: name · last latency (inline-end) · probe button -->
+              <row gap="12" cross="center">
+                <text grow="1" wrap="false">{s.endpoint.name}</text>
+                <if test="{s.probed}">
+                  <if test="{s.lastOk}">
+                    <if test="{s.lastLatencyMs >= 0}">
+                      <text size="sm" foreground="text_muted">{s.lastLatencyMs} ms</text>
+                    </if>
+                    <else>
+                      <text size="sm" foreground="success">ok</text>
+                    </else>
+                  </if>
+                  <else>
+                    <text size="sm" foreground="destructive">down</text>
+                  </else>
+                </if>
+                <else>
+                  <text size="sm" foreground="text_muted">—</text>
+                </else>
+                <button size="sm" variant="outline" on-press="probe_now:{s.endpoint.id}">Probe</button>
+              </row>
+              <!-- meta line: model · cadence · hint -->
+              <row gap="8" cross="center">
+                <text size="sm" foreground="text_muted" wrap="false">{s.endpoint.model}</text>
+                <text size="sm" foreground="text_muted">·</text>
+                <text size="sm" foreground="text_muted">every {s.endpoint.intervalSec}s</text>
+                <text grow="1"></text>
+                <text size="sm" foreground="text_muted">tap for history ›</text>
+              </row>
+            </column>
+          </panel>
+        </for>
+        <else>
+          <panel padding="24" background="surface" radius="lg" border-color="border">
+            <column gap="6">
+              <text>No endpoints configured.</text>
+              <text size="sm" foreground="text_muted">Click Configure to add one.</text>
+            </column>
+          </panel>
+        </else>
+      </column>
+    </scroll>
+  </if>
+
+  <!-- ───────────────────────────── detail route ──────────────────────── -->
+  <if test="{route == 'detail'}">
+    <column gap="12" grow="1">
+      <row gap="12" cross="center">
+        <button size="sm" variant="ghost" on-press="goto_wall">‹ Back</button>
+        <text size="heading" grow="1"><span weight="bold">{detailName}</span></text>
+        <if test="{detailLastLatencyMs >= 0}">
+          <text size="sm" foreground="text_muted">{detailLastLatencyMs} ms</text>
+        </if>
+        <else>
+          <text size="sm" foreground="text_muted">—</text>
+        </else>
+      </row>
+      <!-- 60-bar status chart on a surface panel. Each bar's color is a literal
+           token chosen by an <if> ladder on severity (background can't bind). -->
+      <panel padding="16" background="surface" radius="lg" border-color="border" grow="1">
+        <column gap="10" grow="1">
+          <row gap="1" cross="end" grow="1">
+            <for each="detailBars" as="b" key="total">
+              <if test="{b.severity == 0}">
+                <panel background="surface_pressed" width="6" height="10" radius="sm">
+                  <tooltip>{b.label}</tooltip>
+                </panel>
+              </if>
+              <else>
+                <if test="{b.severity == 1}">
+                  <panel background="success" width="6" height="28" radius="sm">
+                    <tooltip>{b.label}</tooltip>
+                  </panel>
+                </if>
+                <else>
+                  <if test="{b.severity == 2}">
+                    <panel background="success" width="6" height="22" radius="sm">
+                      <tooltip>{b.label}</tooltip>
+                    </panel>
+                  </if>
+                  <else>
+                    <if test="{b.severity == 3}">
+                      <panel background="warning" width="6" height="24" radius="sm">
+                        <tooltip>{b.label}</tooltip>
+                      </panel>
+                    </if>
+                    <else>
+                      <if test="{b.severity == 4}">
+                        <panel background="warning" width="6" height="28" radius="sm">
+                          <tooltip>{b.label}</tooltip>
+                        </panel>
+                      </if>
+                      <else>
+                        <panel background="destructive" width="6" height="28" radius="sm">
+                          <tooltip>{b.label}</tooltip>
+                        </panel>
+                      </else>
+                    </else>
+                  </else>
+                </else>
+              </else>
+            </for>
+          </row>
+          <row gap="12" cross="center">
+            <text size="sm" foreground="text_muted">oldest</text>
+            <text grow="1"></text>
+            <text size="sm" foreground="text_muted">now</text>
+          </row>
+          <text size="sm" foreground="text_muted">hover a bar for time-ago · ok/fail · avg latency</text>
+        </column>
+      </panel>
+    </column>
+  </if>
+
+  <!-- ───────────────────────────── config route ─────────────────────── -->
+  <if test="{route == 'config'}">
+    <column gap="12" grow="1">
+      <row gap="12" cross="center">
+        <button size="sm" variant="ghost" on-press="goto_wall">‹ Back</button>
+        <text size="heading" grow="1"><span weight="bold">Endpoints</span></text>
+        <button size="sm" variant="primary" on-press="start_add">+ Add</button>
+      </row>
+      <scroll grow="1">
+        <column gap="10">
+          <for each="states" as="s" key="endpoint.id">
+            <panel padding="14" background="surface" radius="lg" border-color="border">
+              <row gap="12" cross="center">
+                <column gap="2" grow="1">
+                  <text wrap="false">{s.endpoint.name}</text>
+                  <text size="sm" foreground="text_muted" wrap="false">{s.endpoint.baseUrl}</text>
+                  <text size="sm" foreground="text_muted">{s.endpoint.model} · every {s.endpoint.intervalSec}s</text>
+                </column>
+                <button size="sm" variant="outline" on-press="start_edit:{s.endpoint.id}">Edit</button>
+                <button size="sm" variant="ghost" on-press="delete_endpoint:{s.endpoint.id}">Delete</button>
+              </row>
+            </panel>
+          </for>
+          <else>
+            <panel padding="24" background="surface" radius="lg" border-color="border">
+              <column gap="6">
+                <text>No endpoints.</text>
+                <text size="sm" foreground="text_muted">Click + Add to create one.</text>
+              </column>
+            </panel>
+          </else>
+        </column>
+      </scroll>
+    </column>
+  </if>
+
+  <!-- ────────────────────────────── form route ───────────────────────── -->
+  <if test="{route == 'form'}">
+    <column gap="16" grow="1">
+      <row gap="12" cross="center">
+        <button size="sm" variant="ghost" on-press="cancel_form">‹ Cancel</button>
+        <text size="heading" grow="1"><span weight="bold">Endpoint</span></text>
+      </row>
+      <panel padding="20" background="surface" radius="lg" border-color="border" grow="1">
+        <column gap="14">
+          <column gap="6">
+            <text size="sm" foreground="text_muted">Name</text>
+            <text-field size="sm" placeholder="OpenAI" text="{formName.text}" on-input="edit_name" grow="1"></text-field>
+          </column>
+          <column gap="6">
+            <text size="sm" foreground="text_muted">Base URL</text>
+            <text-field size="sm" placeholder="https://api.openai.com/v1" text="{formBaseUrl.text}" on-input="edit_base_url" grow="1"></text-field>
+          </column>
+          <column gap="6">
+            <text size="sm" foreground="text_muted">API Key</text>
+            <text-field size="sm" placeholder="sk-..." text="{formApiKey.text}" on-input="edit_api_key" grow="1"></text-field>
+          </column>
+          <column gap="6">
+            <text size="sm" foreground="text_muted">Model</text>
+            <text-field size="sm" placeholder="gpt-4o-mini" text="{formModel.text}" on-input="edit_model" grow="1"></text-field>
+          </column>
+          <row gap="10" cross="center">
+            <text size="sm" foreground="text_muted">Interval (s)</text>
+            <button size="sm" variant="outline" on-press="interval_down">−</button>
+            <text size="sm">{formIntervalSec}</text>
+            <button size="sm" variant="outline" on-press="interval_up">+</button>
+            <text grow="1"></text>
+          </row>
+          <row gap="10" main="end">
+            <button size="sm" variant="primary" on-press="save_form">Save</button>
+          </row>
+        </column>
+      </panel>
+    </column>
+  </if>
+
+  <if test="{hasToast}">
+    <status-bar>{toast}</status-bar>
+  </if>
+</column>

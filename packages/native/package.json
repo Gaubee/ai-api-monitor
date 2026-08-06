@@ -1,0 +1,16 @@
+{
+  "name": "@api-monitor/native",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Native desktop app built with vercel-labs/native SDK (TS core + .native markup, compiled to native binary)",
+  "scripts": {
+    "dev": "native dev",
+    "build": "native build",
+    "test": "bun test",
+    "check": "native check",
+    "package": "native package"
+  },
+  "dependencies": {
+    "@native-sdk/core": "0.7.1"
+  }
+}

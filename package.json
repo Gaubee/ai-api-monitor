@@ -1,0 +1,25 @@
+{
+  "name": "api-monitor",
+  "private": true,
+  "type": "module",
+  "description": "API Monitor \u2014 uptime/latency monitor for OpenAI-compatible endpoints. Native desktop app + web/TUI dashboard.",
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter './apps/server' --filter './apps/web' dev",
+    "dev:server": "pnpm --filter @api-monitor/server dev",
+    "dev:web": "pnpm --filter @api-monitor/web dev",
+    "dev:tui": "pnpm --filter @api-monitor/tui dev",
+    "dev:native": "pnpm --filter @api-monitor/native dev",
+    "start": "pnpm --filter @api-monitor/cli start",
+    "start:web": "pnpm --filter @api-monitor/cli dev -- web",
+    "ai-api-monitor": "bun apps/cli/src/index.ts",
+    "build": "pnpm -r --filter './apps/*' build",
+    "build:native": "pnpm --filter @api-monitor/native build",
+    "test": "pnpm -r --parallel test",
+    "check:native": "pnpm --filter @api-monitor/native check",
+    "typecheck": "pnpm -r typecheck",
+    "package:native": "pnpm --filter @api-monitor/native package",
+    "test:shared": "pnpm --filter @api-monitor/shared test",
+    "test:server": "pnpm --filter @api-monitor/server test"
+  },
+  "packageManager": "pnpm@10.22.0"
+}

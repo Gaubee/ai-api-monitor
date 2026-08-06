@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>API Monitor</title>
+		<script>
+			window.addEventListener('error', function(e) {
+				document.body.innerHTML = '<pre style="color:red;padding:20px">RUNTIME ERROR:\n' + e.message + '\n' + (e.error && e.error.stack || '') + '</pre>';
+			});
+			window.addEventListener('unhandledrejection', function(e) {
+				document.body.innerHTML = '<pre style="color:red;padding:20px">PROMISE REJECTION:\n' + (e.reason && e.reason.stack || e.reason) + '</pre>';
+			});
+		</script>
+	</head>
+	<body>
+		<div id="app"></div>
+		<div id="toaster"></div>
+		<script type="module" src="/src/main.ts"></script>
+	</body>
+</html>

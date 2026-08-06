@@ -1,0 +1,18 @@
+# Native build artifacts
+.native/
+zig-out/
+.zig-cache/
+
+# Node
+node_modules/
+dist/
+
+# Editor
+.zcode/
+
+# OS
+.DS_Store
+*.local
+
+# Local endpoint config (contains API keys)
+packages/native/endpoints.conf
