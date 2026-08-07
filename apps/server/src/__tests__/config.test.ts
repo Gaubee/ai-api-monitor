@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterAll } from "bun:test";
+import { describe, it, expect, beforeEach, afterAll } from "vite-plus/test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
@@ -107,7 +107,16 @@ describe("config save/load round-trip", () => {
 
   it("loadConfig filters out entries missing required fields", () => {
     fs.mkdirSync(CONFIG_DIR, { recursive: true });
-    const valid = { id: "x", source: "manual", providerName: "p", model: "m", onSuccessSec: 60, onFailSec: 10, enabled: true, chartPeriod: "inherit" };
+    const valid = {
+      id: "x",
+      source: "manual",
+      providerName: "p",
+      model: "m",
+      onSuccessSec: 60,
+      onFailSec: 10,
+      enabled: true,
+      chartPeriod: "inherit",
+    };
     const missingId = { source: "manual", providerName: "p", model: "m" };
     fs.writeFileSync(CONFIG_FILE, TOML.stringify({ targets: [valid, missingId] } as never), "utf8");
     expect(loadConfig()).toHaveLength(1);

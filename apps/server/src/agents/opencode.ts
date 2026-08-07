@@ -55,14 +55,18 @@ export const opencodeAdapter: AgentAdapter = {
   load(): AgentProvider[] {
     const home = os.homedir();
     // Global config.
-    const globalCfg = readJson<OpenCodeConfig>(path.join(home, ".config", "opencode", "opencode.json"));
+    const globalCfg = readJson<OpenCodeConfig>(
+      path.join(home, ".config", "opencode", "opencode.json"),
+    );
     // Project-level config (cwd). Strip JSONC comments for parsing.
     const projectPath = path.join(process.cwd(), "opencode.json");
     let projectCfg: OpenCodeConfig | null = null;
     try {
       const raw = readJson<string>(projectPath);
       if (raw) projectCfg = JSON.parse(raw);
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
 
     return [...fromConfig(globalCfg), ...fromConfig(projectCfg)];
   },

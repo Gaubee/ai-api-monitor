@@ -38,7 +38,9 @@ export function loadAllAgentProviders(): AgentProvider[] {
       all.push(...providers);
     } catch (e) {
       // Log but continue — one broken agent config shouldn't break the rest.
-      console.error(`[agents] ${adapter.id}: failed to load (${e instanceof Error ? e.message : e})`);
+      console.error(
+        `[agents] ${adapter.id}: failed to load (${e instanceof Error ? e.message : String(e)})`,
+      );
     }
   }
   return all;

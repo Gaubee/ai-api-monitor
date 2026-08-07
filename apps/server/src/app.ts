@@ -11,10 +11,12 @@ export const app = new Hono();
 
 app.get("/api/targets", (c) => c.json(store.listStatus()));
 /// Discovered agent providers (Codex, Claude Code, OpenCode, ZCode, Pi, Qoder, Trae, Gemini CLI).
-app.get("/api/agents", (c) => c.json({
-  agents: listAgents(),
-  providers: store.getAgentProviders(),
-}));
+app.get("/api/agents", (c) =>
+  c.json({
+    agents: listAgents(),
+    providers: store.getAgentProviders(),
+  }),
+);
 
 app.post("/api/targets", zValidator("json", ProbeTargetInputSchema), (c) => {
   const input = c.req.valid("json");

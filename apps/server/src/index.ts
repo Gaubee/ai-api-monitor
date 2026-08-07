@@ -4,6 +4,8 @@
 import { serve, upgradeWebSocket } from "@hono/node-server";
 import { WebSocketServer } from "ws";
 import { cors } from "hono/cors";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { app } from "./app.ts";
 import { store } from "./store.ts";
 import { engine } from "./engine.ts";
@@ -12,6 +14,41 @@ import { hub } from "./ws.ts";
 const PORT = Number(process.env.PORT ?? 3001);
 
 app.use("/api/*", cors({ origin: "*" }));
+
+// Serve static web UI if web/dist/ exists (published mode).
+// In monorepo dev, the web is served by Vite on a separate port.
+const webDist = path.resolve(import.meta.dirname, "../../web/dist");
+if (fs.existsSync(webDist)) {
+  const MIME: Record<string, string> = {
+    ".html": "text/html",
+    ".js": "text/javascript",
+    ".css": "text/css",
+    ".json": "application/json",
+    ".png": "image/png",
+    ".svg": "image/svg+xml",
+    ".ico": "image/x-icon",
+    ".woff2": "font/woff2",
+    ".woff": "font/woff",
+  };
+  app.get("/*", async (c) => {
+    let relPath = c.req.path;
+    if (relPath === "/" || relPath === "") relPath = "/index.html";
+    // SPA fallback: if path doesn't start with /assets/ and has no extension, serve index.html
+    const fullPath = path.join(webDist, relPath);
+    if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
+      const ext = path.extname(fullPath);
+      return c.body(fs.readFileSync(fullPath), 200, {
+        "Content-Type": MIME[ext] ?? "application/octet-stream",
+      });
+    }
+    // Fallback to index.html for SPA routes.
+    const indexPath = path.join(webDist, "index.html");
+    if (fs.existsSync(indexPath)) {
+      return c.body(fs.readFileSync(indexPath), 200, { "Content-Type": "text/html" });
+    }
+    return c.text("Not found", 404);
+  });
+}
 
 app.get(
   "/ws",
@@ -49,4 +86,6 @@ serve(
 );
 
 engine.syncAll(store.list());
-console.log(`monitoring ${store.list().length} target(s) across ${store.getAgentProviders().length} agent provider(s)`);
+console.log(
+  `monitoring ${store.list().length} target(s) across ${store.getAgentProviders().length} agent provider(s)`,
+);

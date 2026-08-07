@@ -10,7 +10,10 @@ import * as os from "node:os";
 import type { AgentProvider } from "@api-monitor/shared";
 import { readJson, type AgentAdapter } from "./types.ts";
 
-interface PiModel { id: string; name?: string; }
+interface PiModel {
+  id: string;
+  name?: string;
+}
 interface PiProvider {
   baseUrl?: string;
   api?: string;

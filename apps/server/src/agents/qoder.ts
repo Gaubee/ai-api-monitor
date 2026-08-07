@@ -39,14 +39,16 @@ export const qoderAdapter: AgentAdapter = {
     // If we have a base endpoint, return one provider with all models.
     if (baseUrl) {
       const models = (modelsFile ?? []).map((m) => m.key).filter((k): k is string => !!k);
-      return [{
-        agentId: "qoder",
-        agentName: "Qoder",
-        name: "qoder",
-        baseUrl,
-        apiKey: "", // Keys in secure storage, not readable from files
-        models,
-      }];
+      return [
+        {
+          agentId: "qoder",
+          agentName: "Qoder",
+          name: "qoder",
+          baseUrl,
+          apiKey: "", // Keys in secure storage, not readable from files
+          models,
+        },
+      ];
     }
 
     // Fall back: group models by their `url` field (BYO-key models).

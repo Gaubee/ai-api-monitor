@@ -15,10 +15,16 @@ const CLOSING = 2;
 class WsHub {
   private clients = new Set<HonoWs>();
 
-  add(ws: HonoWs): void { this.clients.add(ws); }
-  remove(ws: HonoWs): void { this.clients.delete(ws); }
+  add(ws: HonoWs): void {
+    this.clients.add(ws);
+  }
+  remove(ws: HonoWs): void {
+    this.clients.delete(ws);
+  }
 
-  get size(): number { return this.clients.size; }
+  get size(): number {
+    return this.clients.size;
+  }
 
   broadcast(msg: WsMessage): void {
     const text = JSON.stringify(msg);

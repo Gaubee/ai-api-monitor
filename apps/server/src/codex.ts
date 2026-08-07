@@ -13,12 +13,15 @@ const CODEX_CONFIG = path.join(os.homedir(), ".codex", "config.toml");
 interface CodexConfig {
   model?: string;
   model_provider?: string;
-  model_providers?: Record<string, {
-    name?: string;
-    base_url?: string;
-    wire_api?: string;
-    experimental_bearer_token?: string;
-  }>;
+  model_providers?: Record<
+    string,
+    {
+      name?: string;
+      base_url?: string;
+      wire_api?: string;
+      experimental_bearer_token?: string;
+    }
+  >;
 }
 
 /// Load codex providers. Returns [] if config is absent or malformed.

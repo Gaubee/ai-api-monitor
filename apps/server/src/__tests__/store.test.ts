@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterAll } from "bun:test";
+import { describe, it, expect, beforeEach, afterAll } from "vite-plus/test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
@@ -66,10 +66,12 @@ describe("Store: create() persistence", () => {
   });
 
   it("create() with agent source persists as manual", () => {
-    const target = store.create(makeManualInput({
-      source: "agent" as never,
-      providerName: "Codex/proxy",
-    }));
+    const target = store.create(
+      makeManualInput({
+        source: "agent" as never,
+        providerName: "Codex/proxy",
+      }),
+    );
     expect(target.source).toBe("manual");
     const stored = readConfigTargets();
     expect(stored).toHaveLength(1);
@@ -80,14 +82,26 @@ describe("Store: create() persistence", () => {
 describe("Store: reload() from config.toml", () => {
   it("loads manual targets from config.toml", () => {
     fs.mkdirSync(CONFIG_DIR, { recursive: true });
-    fs.writeFileSync(CONFIG_FILE, TOML.stringify({
-      targets: [{
-        id: "manual::pre::model::999",
-        source: "manual", providerName: "pre", model: "model",
-        onSuccessSec: 60, onFailSec: 15, enabled: true, chartPeriod: "inherit",
-        baseUrl: "https://pre.example.com", apiKey: "sk-pre",
-      }],
-    } as never), "utf8");
+    fs.writeFileSync(
+      CONFIG_FILE,
+      TOML.stringify({
+        targets: [
+          {
+            id: "manual::pre::model::999",
+            source: "manual",
+            providerName: "pre",
+            model: "model",
+            onSuccessSec: 60,
+            onFailSec: 15,
+            enabled: true,
+            chartPeriod: "inherit",
+            baseUrl: "https://pre.example.com",
+            apiKey: "sk-pre",
+          },
+        ],
+      } as never),
+      "utf8",
+    );
     store.reload();
     const manual = store.list().filter((t: ProbeTarget) => t.source === "manual");
     expect(manual).toHaveLength(1);
@@ -96,13 +110,44 @@ describe("Store: reload() from config.toml", () => {
 
   it("skips non-manual entries in config.toml", () => {
     fs.mkdirSync(CONFIG_DIR, { recursive: true });
-    fs.writeFileSync(CONFIG_FILE, TOML.stringify({
-      targets: [
-        { id: "manual::ok", source: "manual", providerName: "keep", model: "m", onSuccessSec: 60, onFailSec: 15, enabled: true, chartPeriod: "inherit" },
-        { id: "codex::skip", source: "codex", providerName: "skip", model: "m", onSuccessSec: 60, onFailSec: 15, enabled: true, chartPeriod: "inherit" },
-        { id: "agent::skip", source: "agent", providerName: "skip2", model: "m", onSuccessSec: 60, onFailSec: 15, enabled: true, chartPeriod: "inherit" },
-      ],
-    } as never), "utf8");
+    fs.writeFileSync(
+      CONFIG_FILE,
+      TOML.stringify({
+        targets: [
+          {
+            id: "manual::ok",
+            source: "manual",
+            providerName: "keep",
+            model: "m",
+            onSuccessSec: 60,
+            onFailSec: 15,
+            enabled: true,
+            chartPeriod: "inherit",
+          },
+          {
+            id: "codex::skip",
+            source: "codex",
+            providerName: "skip",
+            model: "m",
+            onSuccessSec: 60,
+            onFailSec: 15,
+            enabled: true,
+            chartPeriod: "inherit",
+          },
+          {
+            id: "agent::skip",
+            source: "agent",
+            providerName: "skip2",
+            model: "m",
+            onSuccessSec: 60,
+            onFailSec: 15,
+            enabled: true,
+            chartPeriod: "inherit",
+          },
+        ],
+      } as never),
+      "utf8",
+    );
     store.reload();
     const manual = store.list().filter((t: ProbeTarget) => t.source === "manual");
     expect(manual).toHaveLength(1);
@@ -209,7 +254,8 @@ describe("Store: config.toml stays clean", () => {
   it("only manual targets after many agent toggles", () => {
     store.create(makeManualInput({ providerName: "M1" }));
     store.create(makeManualInput({ providerName: "M2" }));
-    const agentIds = store.list()
+    const agentIds = store
+      .list()
       .filter((t: ProbeTarget) => t.source === "agent")
       .map((t: ProbeTarget) => t.id);
     for (const id of agentIds) {

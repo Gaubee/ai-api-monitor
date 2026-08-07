@@ -71,7 +71,11 @@ export function saveConfig(targets: readonly ProbeTarget[]): void {
     }
     return base;
   });
-  fs.writeFileSync(path.join(dir, "config.toml"), TOML.stringify({ targets: stored } as unknown as TOML.JsonMap), "utf8");
+  fs.writeFileSync(
+    path.join(dir, "config.toml"),
+    TOML.stringify({ targets: stored } as unknown as TOML.JsonMap),
+    "utf8",
+  );
 }
 
 export function clampInterval(sec: number): number {

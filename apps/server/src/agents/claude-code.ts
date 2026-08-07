@@ -36,7 +36,15 @@ function extractProvider(name: string, preset: ProviderPreset): AgentProvider | 
     preset.ANTHROPIC_DEFAULT_OPUS_MODEL,
     preset.ANTHROPIC_DEFAULT_HAIKU_MODEL,
   ].filter((m): m is string => !!m);
-  return { agentId: "claude-code", agentName: "Claude Code", name, baseUrl, apiKey, kind: "anthropic", models };
+  return {
+    agentId: "claude-code",
+    agentName: "Claude Code",
+    name,
+    baseUrl,
+    apiKey,
+    kind: "anthropic",
+    models,
+  };
 }
 
 export const claudeCodeAdapter: AgentAdapter = {

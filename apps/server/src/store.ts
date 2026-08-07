@@ -7,7 +7,14 @@
 //      They live in memory only; enabled/paused/intervals are NOT persisted.
 //      Restart resets them to defaults (enabled=false).
 
-import type { ProbeTarget, Sample, ProbeTargetInput, ProbeResult, ProbeDetail, AgentProvider } from "@api-monitor/shared";
+import type {
+  ProbeTarget,
+  Sample,
+  ProbeTargetInput,
+  ProbeResult,
+  ProbeDetail,
+  AgentProvider,
+} from "@api-monitor/shared";
 import { MAX_SAMPLES } from "@api-monitor/shared";
 import { loadConfig, saveConfig, clampInterval } from "./config.ts";
 import { loadAllAgentProviders } from "./agents/index.ts";
@@ -52,19 +59,22 @@ class Store {
       for (const model of models) {
         const targetId = `${ap.agentId}::${ap.name}::${model}`;
         if (this.states.has(targetId)) continue;
-        this.states.set(targetId, this.freshState({
-          id: targetId,
-          source: "agent",
-          providerName: `${ap.agentName}/${ap.name}`,
-          baseUrl: ap.baseUrl,
-          apiKey: ap.apiKey,
-          model,
-          onSuccessSec: 300,
-          onFailSec: 30,
-          enabled: false,
-          paused: false,
-          chartPeriod: "inherit",
-        }));
+        this.states.set(
+          targetId,
+          this.freshState({
+            id: targetId,
+            source: "agent",
+            providerName: `${ap.agentName}/${ap.name}`,
+            baseUrl: ap.baseUrl,
+            apiKey: ap.apiKey,
+            model,
+            onSuccessSec: 300,
+            onFailSec: 30,
+            enabled: false,
+            paused: false,
+            chartPeriod: "inherit",
+          }),
+        );
       }
     }
   }
@@ -86,7 +96,17 @@ class Store {
   }
 
   private freshState(target: ProbeTarget): TargetState {
-    return { target, samples: [], probed: false, lastOk: false, lastLatencyMs: -1, lastAtMs: 0, consecutiveFailures: 0, probeCount: 0, lastProbe: null };
+    return {
+      target,
+      samples: [],
+      probed: false,
+      lastOk: false,
+      lastLatencyMs: -1,
+      lastAtMs: 0,
+      consecutiveFailures: 0,
+      probeCount: 0,
+      lastProbe: null,
+    };
   }
 
   list(): ProbeTarget[] {
@@ -123,10 +143,14 @@ class Store {
       id,
       source: "manual", // User-created → always manual (persisted).
       providerName: input.providerName,
-      baseUrl, apiKey, model: input.model,
+      baseUrl,
+      apiKey,
+      model: input.model,
       onSuccessSec: clampInterval(input.onSuccessSec),
       onFailSec: clampInterval(input.onFailSec),
-      enabled: input.enabled, paused: input.paused, chartPeriod: input.chartPeriod,
+      enabled: input.enabled,
+      paused: input.paused,
+      chartPeriod: input.chartPeriod,
     };
     this.states.set(id, this.freshState(target));
     this.persist();
@@ -189,7 +213,13 @@ class Store {
     return existed;
   }
 
-  recordResult(id: string, ok: boolean, status: number, latencyMs: number, reason: string): ProbeResult | null {
+  recordResult(
+    id: string,
+    ok: boolean,
+    status: number,
+    latencyMs: number,
+    reason: string,
+  ): ProbeResult | null {
     const state = this.states.get(id);
     if (!state) return null;
     const at = Date.now();

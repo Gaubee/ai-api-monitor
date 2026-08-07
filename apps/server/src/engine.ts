@@ -5,7 +5,15 @@
 // Not scheduled when: enabled=false (disabled, hidden from wall)
 //                  or paused=true (suspended, still shown on wall).
 
-import { buildRequestBody, responsesUrl, authHeader, PROBE_HEADERS, PROBE_TIMEOUT_MS, type ProbeTarget, type ProbeDetail } from "@api-monitor/shared";
+import {
+  buildRequestBody,
+  responsesUrl,
+  authHeader,
+  PROBE_HEADERS,
+  PROBE_TIMEOUT_MS,
+  type ProbeTarget,
+  type ProbeDetail,
+} from "@api-monitor/shared";
 import { store } from "./store.ts";
 import { hub } from "./ws.ts";
 
@@ -108,8 +116,12 @@ class Engine {
       store.recordLastProbe(id, detail);
     } catch (err) {
       const latencyMs = Date.now() - startedAt;
-      const reason = err instanceof Error && err.name === "TimeoutError" ? "timed_out"
-        : err instanceof Error ? "connect_failed" : "transport error";
+      const reason =
+        err instanceof Error && err.name === "TimeoutError"
+          ? "timed_out"
+          : err instanceof Error
+            ? "connect_failed"
+            : "transport error";
       const recorded = store.recordResult(id, false, 0, latencyMs, reason);
       if (recorded) hub.broadcastProbe(recorded);
 

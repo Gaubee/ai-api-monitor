@@ -22,14 +22,16 @@ export const geminiAdapter: AgentAdapter = {
     const apiKey = process.env.GEMINI_API_KEY ?? process.env.GOOGLE_API_KEY ?? "";
     if (!apiKey) return [];
     const model = settings?.model?.name ?? "gemini-2.0-flash";
-    return [{
-      agentId: "gemini-cli",
-      agentName: "Gemini CLI",
-      name: "google",
-      baseUrl: "https://generativelanguage.googleapis.com/v1beta",
-      apiKey,
-      kind: "google-generative-ai",
-      models: [model],
-    }];
+    return [
+      {
+        agentId: "gemini-cli",
+        agentName: "Gemini CLI",
+        name: "google",
+        baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+        apiKey,
+        kind: "google-generative-ai",
+        models: [model],
+      },
+    ];
   },
 };
