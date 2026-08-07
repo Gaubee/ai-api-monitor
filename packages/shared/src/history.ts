@@ -16,7 +16,19 @@ export function windowMsFor(key: PeriodKey, customDays: number, customHours: num
   const cd = Math.trunc(customDays);
   const ch = Math.trunc(customHours);
   const hours =
-    key === "1h" ? 1 : key === "3h" ? 3 : key === "12h" ? 12 : key === "1d" ? 24 : key === "3d" ? 72 : key === "7d" ? 168 : cd * 24 + ch;
+    key === "1h"
+      ? 1
+      : key === "3h"
+        ? 3
+        : key === "12h"
+          ? 12
+          : key === "1d"
+            ? 24
+            : key === "3d"
+              ? 72
+              : key === "7d"
+                ? 168
+                : cd * 24 + ch;
   return hours * 3_600_000;
 }
 
@@ -28,7 +40,12 @@ export function bucketizeAt(samples: readonly Sample[], windowMs: number, nowMs:
   const start = nowMs - windowMs;
   const bucketMs = Math.floor(windowMs / BUCKET_COUNT);
   const buckets: Bucket[] = Array.from({ length: BUCKET_COUNT }, () => ({
-    severity: 0, avgMs: -1, okCount: 0, failCount: 0, total: 0, label: "",
+    severity: 0,
+    avgMs: -1,
+    okCount: 0,
+    failCount: 0,
+    total: 0,
+    label: "",
   }));
   // Walk samples once; place each in-window sample into its bucket. avgMs
   // doubles as the running latency SUM until finalize.

@@ -67,7 +67,6 @@ export const AgentProviderSchema = z.object({
 });
 export type AgentProvider = z.infer<typeof AgentProviderSchema>;
 
-
 /// One probe outcome at a timestamp. `latencyMs < 0` = not measured.
 export const SampleSchema = z.object({
   t: z.number(),

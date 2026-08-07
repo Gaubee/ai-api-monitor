@@ -6,10 +6,10 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "scripts": {
+    "test": "vp test"
+  },
   "dependencies": {
     "zod": "^4.1.1"
-  },
-  "scripts": {
-    "test": "bun test"
   }
 }
