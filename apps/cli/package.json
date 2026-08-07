@@ -2,20 +2,20 @@
   "name": "@api-monitor/cli",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
   "bin": {
     "api-monitor": "src/index.ts"
   },
+  "type": "module",
   "scripts": {
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "opentray": "^0.18.0"
+  },
   "devDependencies": {
     "@types/node": "^22.15.21",
     "typescript": "^5.8.3"
-  },
-  "dependencies": {
-    "opentray": "^0.18.0"
   }
 }

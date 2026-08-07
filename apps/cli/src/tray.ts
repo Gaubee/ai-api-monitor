@@ -10,11 +10,12 @@
  * Recovery (down→ok) = ascending sine pair; Failure (ok→down) = descending.
  */
 
-import { createTray, type CreateTrayHandle, type TrayIcon } from "opentray";
+import { createTray, type CreateTrayHandle, type Icon, type IconImage } from "opentray";
 
 export interface TargetStatus {
   id: string;
   ok: boolean;
+  probed: boolean;
 }
 
 export interface TrayStatus {
@@ -41,7 +42,7 @@ function gridDims(n: number): { cols: number; rows: number } {
 /// Render a grid icon as raw RGBA pixels.
 /// Each target = one cell. Green if ok, Red if down.
 /// Transparent background, gap = max(10%, 1px).
-function renderGridIcon(targets: TargetStatus[], size = 32): TrayIcon {
+function renderGridIcon(targets: TargetStatus[], size = 32): Icon {
   const { cols, rows } = gridDims(targets.length);
   const gap = Math.max(Math.round(size * 0.1), 1);
   const cellW = Math.floor((size - gap * (cols + 1)) / cols);
@@ -52,8 +53,9 @@ function renderGridIcon(targets: TargetStatus[], size = 32): TrayIcon {
   const effectiveCellW = Math.max(cellW, minCell);
   const effectiveCellH = Math.max(cellH, minCell);
 
-  // RGBA buffer (4 bytes per pixel).
-  const data = new Uint8Array(size * size * 4);
+  // RGBA buffer (4 bytes per pixel). Must be number[] — OpenTray's serializer
+  // rejects Uint8Array ("invalid type: map, expected a sequence").
+  const data: number[] = Array.from({ length: size * size * 4 }, () => 0);
 
   // Helper: set a pixel in the buffer.
   function setPixel(x: number, y: number, r: number, g: number, b: number, a: number) {
@@ -66,7 +68,16 @@ function renderGridIcon(targets: TargetStatus[], size = 32): TrayIcon {
   }
 
   // Helper: fill a rectangle.
-  function fillRect(x0: number, y0: number, w: number, h: number, r: number, g: number, b: number, a: number) {
+  function fillRect(
+    x0: number,
+    y0: number,
+    w: number,
+    h: number,
+    r: number,
+    g: number,
+    b: number,
+    a: number,
+  ) {
     for (let y = y0; y < y0 + h; y++) {
       for (let x = x0; x < x0 + w; x++) {
         setPixel(x, y, r, g, b, a);
@@ -80,16 +91,18 @@ function renderGridIcon(targets: TargetStatus[], size = 32): TrayIcon {
     const x = gap + col * (effectiveCellW + gap);
     const y = gap + row * (effectiveCellH + gap);
     const t = targets[i];
-    // Green: #22c55e (34, 197, 94), Red: #ef4444 (239, 68, 68)
-    const [r, g, b] = t.ok ? [34, 197, 94] : [239, 68, 68];
+    // Bright green = ok, bright red = down, dim gray = not yet probed.
+    // Matches web UI: unprobed uses muted-foreground (gray), not amber.
+    const [r, g, b] = !t.probed ? [120, 120, 120] : t.ok ? [76, 255, 76] : [255, 76, 76];
     fillRect(x, y, effectiveCellW, effectiveCellH, r, g, b, 255);
   }
 
-  return { type: "rgba", data, width: size, height: size } as TrayIcon;
+  const iconImage: IconImage = { type: "rgba", data: data as number[], width: size, height: size };
+  return { "icon-only": iconImage };
 }
 
 /// Build the menu items based on current status.
-function statusMenu(status: TrayStatus, webUrl: string) {
+function statusMenu(status: TrayStatus) {
   const targets = status.targets;
   const okCount = targets.filter((t) => t.ok).length;
   const label = !status.connected
@@ -120,9 +133,16 @@ export async function createStatusTray(
   tray = await createTray(
     {
       id: "dev.gaubee.api-monitor",
-      icon: { "text-only": "··" },
+      icon: {
+        "icon-only": {
+          type: "rgba",
+          data: Array.from({ length: 32 * 32 * 4 }, () => 0),
+          width: 32,
+          height: 32,
+        },
+      },
       tooltip: { title: "API Monitor", description: "Starting…" },
-      menu: statusMenu({ targets: [], connected: false }, webUrl),
+      menu: statusMenu({ targets: [], connected: false }),
     },
     {
       appId: "dev.gaubee.api-monitor",
@@ -137,25 +157,48 @@ export async function createStatusTray(
 
   async function setStatus(status: TrayStatus): Promise<void> {
     if (!tray) return;
-    // Update icon: render grid or fallback to text.
-    if (status.connected && status.targets.length > 0) {
-      await tray.setIcon(renderGridIcon(status.targets));
-    } else {
-      await tray.setIcon({ "text-only": "··" });
-    }
     const okCount = status.targets.filter((t) => t.ok).length;
-    await tray.setTooltip({
-      title: "API Monitor",
-      description: status.connected
-        ? `${okCount}/${status.targets.length} ok`
-        : "Reconnecting…",
-    });
-    await tray.setMenu(statusMenu(status, webUrl));
+    // Update icon, tooltip, menu independently — one failing shouldn't block others.
+    try {
+      if (status.connected && status.targets.length > 0) {
+        await tray.setIcon(renderGridIcon(status.targets));
+      } else {
+        await tray.setIcon({
+          "icon-only": {
+            type: "rgba",
+            data: Array.from({ length: 32 * 32 * 4 }, () => 0),
+            width: 32,
+            height: 32,
+          },
+        });
+      }
+    } catch {
+      /* icon update non-fatal */
+    }
+    try {
+      await tray.setTooltip({
+        title: "API Monitor",
+        description: status.connected ? `${okCount}/${status.targets.length} ok` : "Reconnecting…",
+      });
+    } catch {
+      /* tooltip update non-fatal */
+    }
+    try {
+      await tray.setMenu(statusMenu(status));
+    } catch {
+      /* menu update non-fatal */
+    }
   }
 
   async function destroy(): Promise<void> {
-    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-    if (tray) { await tray.destroy(); tray = null; }
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+    if (tray) {
+      await tray.destroy();
+      tray = null;
+    }
   }
 
   return { setStatus, destroy };
@@ -180,7 +223,8 @@ function playSound(type: "recovery" | "failure"): void {
     const endSample = Math.ceil(sampleRate * toneDuration * (fi + 1));
     for (let i = startSample; i < endSample && i < totalSamples; i++) {
       const t = (i - startSample) / sampleRate;
-      const envelope = Math.min(1, t * 50) * Math.min(1, (toneDuration - (i - startSample) / sampleRate) * 10);
+      const envelope =
+        Math.min(1, t * 50) * Math.min(1, (toneDuration - (i - startSample) / sampleRate) * 10);
       samples[i] = Math.round(Math.sin(2 * Math.PI * freq * t) * envelope * 0.3 * 32767);
     }
   }
@@ -212,7 +256,11 @@ function playSound(type: "recovery" | "failure"): void {
 
   const { exec } = require("node:child_process");
   exec(`afplay "${tmpFile}"`, () => {
-    try { fs.unlinkSync(tmpFile); } catch { /* cleanup */ }
+    try {
+      fs.unlinkSync(tmpFile);
+    } catch {
+      /* cleanup */
+    }
   });
 }
 
@@ -229,10 +277,15 @@ export function startStatusPolling(
     try {
       const res = await fetch(`${serverUrl}/api/targets`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const raw = (await res.json()) as { target: { id: string; enabled: boolean }; probed: boolean; lastOk: boolean }[];
+      const raw = (await res.json()) as {
+        target: { id: string; enabled: boolean };
+        probed: boolean;
+        lastOk: boolean;
+      }[];
       const enabled = raw.filter((t) => t.target.enabled);
       const targets: TargetStatus[] = enabled.map((t) => ({
         id: t.target.id,
+        probed: t.probed,
         ok: t.probed && t.lastOk,
       }));
 
@@ -256,6 +309,6 @@ export function startStatusPolling(
     }
   }
 
-  poll();
+  void poll();
   pollTimer = setInterval(poll, intervalMs);
 }
