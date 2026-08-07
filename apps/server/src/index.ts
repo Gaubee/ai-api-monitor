@@ -15,8 +15,33 @@ const PORT = Number(process.env.PORT ?? 3001);
 
 app.use("/api/*", cors({ origin: "*" }));
 
+// WebSocket 路由必须在静态文件 catch-all (/*) 之前注册，
+// 否则 upgrade 请求会被 catch-all 拦截，WS 连接失败。
+app.get(
+  "/ws",
+  upgradeWebSocket(() => ({
+    onOpen(_evt, ws) {
+      hub.add(ws as unknown as Parameters<typeof hub.add>[0]);
+    },
+    onMessage(evt, ws) {
+      // Heartbeat: client sends "ping", reply "pong" so the client knows the
+      // connection is alive (detects silently-dropped proxy connections).
+      if (evt.data === "ping") {
+        (ws as unknown as Parameters<typeof hub.add>[0]).send("pong");
+      }
+    },
+    onClose(_evt, ws) {
+      hub.remove(ws as unknown as Parameters<typeof hub.remove>[0]);
+    },
+    onError(_evt, ws) {
+      hub.remove(ws as unknown as Parameters<typeof hub.remove>[0]);
+    },
+  })),
+);
+
 // Serve static web UI if web/dist/ exists (published mode).
 // In monorepo dev, the web is served by Vite on a separate port.
+// 注意：此 catch-all 必须在所有具名路由 (/api, /ws) 之后注册。
 const webDist = path.resolve(import.meta.dirname, "../../web/dist");
 if (fs.existsSync(webDist)) {
   const MIME: Record<string, string> = {
@@ -49,28 +74,6 @@ if (fs.existsSync(webDist)) {
     return c.text("Not found", 404);
   });
 }
-
-app.get(
-  "/ws",
-  upgradeWebSocket(() => ({
-    onOpen(_evt, ws) {
-      hub.add(ws as unknown as Parameters<typeof hub.add>[0]);
-    },
-    onMessage(evt, ws) {
-      // Heartbeat: client sends "ping", reply "pong" so the client knows the
-      // connection is alive (detects silently-dropped proxy connections).
-      if (evt.data === "ping") {
-        (ws as unknown as Parameters<typeof hub.add>[0]).send("pong");
-      }
-    },
-    onClose(_evt, ws) {
-      hub.remove(ws as unknown as Parameters<typeof hub.remove>[0]);
-    },
-    onError(_evt, ws) {
-      hub.remove(ws as unknown as Parameters<typeof hub.remove>[0]);
-    },
-  })),
-);
 
 const wss = new WebSocketServer({ noServer: true });
 
