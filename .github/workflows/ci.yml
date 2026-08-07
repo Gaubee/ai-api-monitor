@@ -22,6 +22,10 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      # build 脚本用 `bun run scripts/build.ts` 执行，需要 bun 运行时。
+      - name: Setup bun
+        uses: oven-sh/setup-bun@v2
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
