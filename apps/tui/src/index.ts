@@ -17,16 +17,29 @@ function runHeadless(state: TuiState, connected: boolean) {
   const enabled = state.statuses.filter((s) => s.target.enabled);
   const okCount = enabled.filter((s) => s.probed && s.lastOk).length;
   const lines: string[] = [];
-  lines.push(`API Monitor  ${okCount}/${enabled.length} ok  ${connected ? "live" : "reconnecting"}`);
+  lines.push(
+    `API Monitor  ${okCount}/${enabled.length} ok  ${connected ? "live" : "reconnecting"}`,
+  );
   lines.push("─".repeat(60));
   for (const s of enabled) {
     const dot = s.target.paused ? "●" : s.probed ? (s.lastOk ? "●" : "●") : "○";
     const status = s.probed ? (s.lastOk ? `${s.lastLatencyMs}ms` : "down") : "—";
-    const spark = targetSparkline(state, s.target.id, s.target.chartPeriod === "inherit" ? "1h" : s.target.chartPeriod);
-    const bars = spark.slice(-50).map((b) => " .:=▓█"[Math.min(b.severity, 5)]).join("");
-    lines.push(`${dot} ${s.target.providerName}/${s.target.model} [${s.target.source}]${s.target.paused ? " [paused]" : ""}`);
+    const spark = targetSparkline(
+      state,
+      s.target.id,
+      s.target.chartPeriod === "inherit" ? "1h" : s.target.chartPeriod,
+    );
+    const bars = spark
+      .slice(-50)
+      .map((b) => " .:=▓█"[Math.min(b.severity, 5)])
+      .join("");
+    lines.push(
+      `${dot} ${s.target.providerName}/${s.target.model} [${s.target.source}]${s.target.paused ? " [paused]" : ""}`,
+    );
     lines.push(`  ${status}  ${bars}`);
-    lines.push(`  total:${s.probeCount} streak:${s.consecutiveFailures} on-ok:${s.target.onSuccessSec}s on-fail:${s.target.onFailSec}s`);
+    lines.push(
+      `  total:${s.probeCount} streak:${s.consecutiveFailures} on-ok:${s.target.onSuccessSec}s on-fail:${s.target.onFailSec}s`,
+    );
     lines.push("");
   }
   console.log(lines.join("\n"));
@@ -73,8 +86,11 @@ async function main() {
 
   function rerender() {
     // Detect a new transition event since last render → emit terminal bell.
-    if (client.state.notifyEnabled && client.state.lastTransition &&
-        client.state.lastTransition.at !== prevTransitionAt) {
+    if (
+      client.state.notifyEnabled &&
+      client.state.lastTransition &&
+      client.state.lastTransition.at !== prevTransitionAt
+    ) {
       prevTransitionAt = client.state.lastTransition.at;
       // Failure = double bell (urgent), recovery = single bell.
       if (client.state.lastTransition.type === "failure") {

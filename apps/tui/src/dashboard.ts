@@ -39,11 +39,13 @@ function statusText(s: TargetStatus): string {
 /// Each bucket is one Unicode block char wrapped in a color tag.
 function sparklineLine(buckets: { severity: number; label: string }[], maxBars: number): string {
   const visible = buckets.slice(-maxBars);
-  return visible.map((b) => {
-    const color = SEV_COLOR[b.severity] ?? "gray";
-    const block = SEV_BLOCK[b.severity] ?? "⋅";
-    return `{${color}-fg}${block}{/}`;
-  }).join("");
+  return visible
+    .map((b) => {
+      const color = SEV_COLOR[b.severity] ?? "gray";
+      const block = SEV_BLOCK[b.severity] ?? "⋅";
+      return `{${color}-fg}${block}{/}`;
+    })
+    .join("");
 }
 
 export interface DashboardWidgets {
@@ -92,7 +94,8 @@ export function createDashboard(screen: Widgets.Screen): DashboardWidgets {
     height: 3,
     border: { type: "line" },
     tags: true,
-    content: ' {bold}[q]{/bold} quit   {bold}[↑↓]{/bold} scroll   {bold}[1-7]{/bold} chart window   {bold}[n]{/bold} notify',
+    content:
+      " {bold}[q]{/bold} quit   {bold}[↑↓]{/bold} scroll   {bold}[1-7]{/bold} chart window   {bold}[n]{/bold} notify",
   });
 
   screen.append(header);
@@ -115,13 +118,14 @@ export function renderDashboard(
   // Header: title + ok/total + connection indicator + web URL + recovery alert.
   const enabled = state.statuses.filter((s) => s.target.enabled);
   const okCount = enabled.filter((s) => s.probed && s.lastOk).length;
-  const conn = state.connected
-    ? `{green-fg}● live{/}`
-    : `{yellow-fg}● reconnecting…{/}`;
+  const conn = state.connected ? `{green-fg}● live{/}` : `{yellow-fg}● reconnecting…{/}`;
   const notifyTag = state.notifyEnabled ? `{green-fg}🔔{/}` : `{gray-fg}🔔off{/}`;
-  const webUrl = process.env.WEB_URL
-    ? `  {gray-fg}web: ${process.env.WEB_URL}{/}`
-    : "";
+  const webUrl = process.env.WEB_URL ? `  {gray-fg}web: ${process.env.WEB_URL}{/}` : "";
+  // portless 在用时，附本地端口 URL 作为辅助（需求：本地端口始终独立可用）。
+  const localWebUrl =
+    process.env.LOCAL_WEB_URL && process.env.LOCAL_WEB_URL !== process.env.WEB_URL
+      ? `  {gray-fg}port: ${process.env.LOCAL_WEB_URL}{/}`
+      : "";
   // Transition message: show for 10 seconds after recovery or failure.
   let transitionMsg = "";
   if (state.lastTransition && Date.now() - state.lastTransition.at < 10_000) {
@@ -132,14 +136,17 @@ export function renderDashboard(
     }
   }
   header.setContent(
-    ` {bold}API Monitor{/}   ${okCount}/${enabled.length} ok   ${conn}   ${notifyTag}${webUrl}${transitionMsg}`,
+    ` {bold}API Monitor{/}   ${okCount}/${enabled.length} ok   ${conn}   ${notifyTag}${webUrl}${localWebUrl}${transitionMsg}`,
   );
 
   // Each enabled target becomes multiple list lines (card).
   const items: string[] = [];
   for (const s of enabled) {
-    const spark = targetSparkline(state, s.target.id,
-      s.target.chartPeriod === "inherit" ? globalPeriod : s.target.chartPeriod);
+    const spark = targetSparkline(
+      state,
+      s.target.id,
+      s.target.chartPeriod === "inherit" ? globalPeriod : s.target.chartPeriod,
+    );
     // Sparkline width: use most of the line, leave room for stats.
     const maxBars = 50;
     const line = sparklineLine(spark, maxBars);
@@ -149,9 +156,7 @@ export function renderDashboard(
     items.push(
       `${statusDot(s)} {bold}${s.target.providerName}{/} / {gray-fg}${s.target.model}{/} ${sourceTag}${pausedTag}`,
     );
-    items.push(
-      `  Status: ${statusText(s)}    ${line}`,
-    );
+    items.push(`  Status: ${statusText(s)}    ${line}`);
     items.push(
       `  total:${s.probeCount}  streak:${s.consecutiveFailures}  on-ok:${s.target.onSuccessSec}s  on-fail:${s.target.onFailSec}s`,
     );

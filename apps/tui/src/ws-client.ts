@@ -39,7 +39,12 @@ export interface TuiState {
   connected: boolean;
   /// Last status transition event (recovery or failure). Dashboard reads
   /// this to emit a terminal bell + header message.
-  lastTransition: { type: "recovery" | "failure"; providerName: string; model: string; at: number } | null;
+  lastTransition: {
+    type: "recovery" | "failure";
+    providerName: string;
+    model: string;
+    at: number;
+  } | null;
   notifyEnabled: boolean;
 }
 
@@ -47,7 +52,10 @@ const MAX_HISTORY = 700;
 const PING_MS = 30_000;
 const PONG_TIMEOUT_MS = 75_000;
 
-export function createWsClient(baseUrl: string, wsUrl: string): {
+export function createWsClient(
+  baseUrl: string,
+  wsUrl: string,
+): {
   state: TuiState;
   onChange: (cb: () => void) => void;
   connect: () => void;
@@ -64,7 +72,9 @@ export function createWsClient(baseUrl: string, wsUrl: string): {
   let pingTimer: ReturnType<typeof setInterval> | null = null;
   let lastPong = 0;
 
-  function emit() { listeners.forEach((cb) => cb()); }
+  function emit() {
+    listeners.forEach((cb) => cb());
+  }
 
   async function fetchInitial() {
     try {
@@ -74,7 +84,9 @@ export function createWsClient(baseUrl: string, wsUrl: string): {
       await Promise.all(
         state.statuses.map(async (s) => {
           try {
-            const hRes = await fetch(`${baseUrl}/api/targets/${encodeURIComponent(s.target.id)}/history`);
+            const hRes = await fetch(
+              `${baseUrl}/api/targets/${encodeURIComponent(s.target.id)}/history`,
+            );
             const samples = (await hRes.json()) as Sample[];
             state.histories.set(s.target.id, samples);
           } catch {
@@ -83,7 +95,7 @@ export function createWsClient(baseUrl: string, wsUrl: string): {
         }),
       );
       emit();
-    } catch (e) {
+    } catch {
       // Server not ready yet — will retry on next connect cycle.
     }
   }
@@ -114,7 +126,9 @@ export function createWsClient(baseUrl: string, wsUrl: string): {
         } else if (msg.type === "targets-changed") {
           void fetchInitial();
         }
-      } catch { /* ignore malformed */ }
+      } catch {
+        /* ignore malformed */
+      }
     };
 
     ws.onclose = () => {
@@ -124,18 +138,35 @@ export function createWsClient(baseUrl: string, wsUrl: string): {
       setTimeout(() => connect(), 2000);
     };
 
-    ws.onerror = () => { ws?.close(); };
+    ws.onerror = () => {
+      ws?.close();
+    };
   }
 
   function handleProbe(r: ProbeResult) {
     // Detect status transitions BEFORE updating (need previous lastOk).
     const prev = state.statuses.find((s) => s.target.id === r.targetId);
-    let transition: { type: "recovery" | "failure"; providerName: string; model: string; at: number } | null = null;
+    let transition: {
+      type: "recovery" | "failure";
+      providerName: string;
+      model: string;
+      at: number;
+    } | null = null;
     if (prev && prev.probed) {
       if (r.ok && !prev.lastOk) {
-        transition = { type: "recovery", providerName: prev.target.providerName, model: prev.target.model, at: r.at };
+        transition = {
+          type: "recovery",
+          providerName: prev.target.providerName,
+          model: prev.target.model,
+          at: r.at,
+        };
       } else if (!r.ok && prev.lastOk) {
-        transition = { type: "failure", providerName: prev.target.providerName, model: prev.target.model, at: r.at };
+        transition = {
+          type: "failure",
+          providerName: prev.target.providerName,
+          model: prev.target.model,
+          at: r.at,
+        };
       }
     }
 
@@ -162,9 +193,10 @@ export function createWsClient(baseUrl: string, wsUrl: string): {
     const cur = state.histories.get(r.targetId);
     if (cur) {
       if (cur.length === 0 || cur[cur.length - 1].t < r.at) {
-        const next = cur.length >= MAX_HISTORY
-          ? [...cur.slice(-(MAX_HISTORY - 1)), { t: r.at, ok: r.ok, latencyMs: r.latencyMs }]
-          : [...cur, { t: r.at, ok: r.ok, latencyMs: r.latencyMs }];
+        const next =
+          cur.length >= MAX_HISTORY
+            ? [...cur.slice(-(MAX_HISTORY - 1)), { t: r.at, ok: r.ok, latencyMs: r.latencyMs }]
+            : [...cur, { t: r.at, ok: r.ok, latencyMs: r.latencyMs }];
         state.histories.set(r.targetId, next);
       }
     }
@@ -175,13 +207,19 @@ export function createWsClient(baseUrl: string, wsUrl: string): {
     stopPing();
     lastPong = Date.now();
     pingTimer = setInterval(() => {
-      if (Date.now() - lastPong > PONG_TIMEOUT_MS) { ws?.close(); return; }
+      if (Date.now() - lastPong > PONG_TIMEOUT_MS) {
+        ws?.close();
+        return;
+      }
       if (ws?.readyState === 1) ws.send("ping");
     }, PING_MS);
   }
 
   function stopPing() {
-    if (pingTimer !== null) { clearInterval(pingTimer); pingTimer = null; }
+    if (pingTimer !== null) {
+      clearInterval(pingTimer);
+      pingTimer = null;
+    }
   }
 
   function cleanup() {
@@ -191,7 +229,9 @@ export function createWsClient(baseUrl: string, wsUrl: string): {
 
   return {
     state,
-    onChange: (cb: () => void) => { listeners.push(cb); },
+    onChange: (cb: () => void) => {
+      listeners.push(cb);
+    },
     connect,
   };
 }
