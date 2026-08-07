@@ -1,8 +1,3 @@
-# Native build artifacts
-.native/
-zig-out/
-.zig-cache/
-
 # Node
 node_modules/
 dist/
@@ -15,4 +10,9 @@ dist/
 *.local
 
 # Local endpoint config (contains API keys)
-packages/native/endpoints.conf
+endpoints.conf
+
+# Native build artifacts (legacy)
+.native/
+zig-out/
+.zig-cache/

@@ -1,25 +1,69 @@
 {
-  "name": "api-monitor",
-  "private": true,
+  "name": "ai-api-monitor",
+  "version": "1.0.0",
+  "description": "Uptime/latency monitor for OpenAI-compatible endpoints. Auto-discovers providers from AI coding agents (Codex, Claude Code, ZCode, etc.). Web UI + TUI + system tray.",
+  "keywords": [
+    "agent",
+    "api",
+    "claude-code",
+    "codex",
+    "dashboard",
+    "latency",
+    "monitor",
+    "openai",
+    "tray",
+    "tui",
+    "uptime"
+  ],
+  "license": "MIT",
+  "author": "gaubee",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gaubee/api-monitor.git"
+  },
+  "bin": {
+    "ai-api-monitor": "dist/cli/index.mjs"
+  },
+  "files": [
+    "dist/",
+    "web/dist/",
+    "LICENSE",
+    "README.md"
+  ],
   "type": "module",
-  "description": "API Monitor \u2014 uptime/latency monitor for OpenAI-compatible endpoints. Native desktop app + web/TUI dashboard.",
   "scripts": {
     "dev": "pnpm -r --parallel --filter './apps/server' --filter './apps/web' dev",
     "dev:server": "pnpm --filter @api-monitor/server dev",
     "dev:web": "pnpm --filter @api-monitor/web dev",
     "dev:tui": "pnpm --filter @api-monitor/tui dev",
-    "dev:native": "pnpm --filter @api-monitor/native dev",
     "start": "pnpm --filter @api-monitor/cli start",
-    "start:web": "pnpm --filter @api-monitor/cli dev -- web",
     "ai-api-monitor": "bun apps/cli/src/index.ts",
-    "build": "pnpm -r --filter './apps/*' build",
-    "build:native": "pnpm --filter @api-monitor/native build",
+    "build": "bun run scripts/build.ts",
+    "build:web": "pnpm --filter @api-monitor/web build",
+    "prepublishOnly": "npm run build",
     "test": "pnpm -r --parallel test",
-    "check:native": "pnpm --filter @api-monitor/native check",
     "typecheck": "pnpm -r typecheck",
-    "package:native": "pnpm --filter @api-monitor/native package",
     "test:shared": "pnpm --filter @api-monitor/shared test",
-    "test:server": "pnpm --filter @api-monitor/server test"
+    "test:server": "pnpm --filter @api-monitor/server test",
+    "prepare": "vp config"
+  },
+  "dependencies": {
+    "blessed": "^0.1.81",
+    "blessed-contrib": "^4.11.0",
+    "opentray": "^0.18.0"
+  },
+  "devDependencies": {
+    "@hono/node-server": "2.0.12",
+    "@hono/zod-validator": "0.9.0",
+    "@iarna/toml": "2.2.5",
+    "hono": "4.12.34",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "ws": "8.18.3",
+    "zod": "^4.1.1"
+  },
+  "engines": {
+    "node": ">=20"
   },
   "packageManager": "pnpm@10.22.0"
 }
