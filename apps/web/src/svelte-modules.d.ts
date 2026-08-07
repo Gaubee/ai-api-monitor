@@ -30,3 +30,6 @@ declare module "*.svelte" {
     _Any as BadgeVariant,
   };
 }
+
+// CSS 副作用导入（vite 处理，TS 无内置声明）。
+declare module "*.css";
