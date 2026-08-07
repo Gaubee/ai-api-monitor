@@ -19,7 +19,8 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # 与 release.yml 保持一致；trusted publishing 需要 npm 11（node 24）。
+          node-version: 24
           cache: pnpm
 
       # build 脚本用 `bun run scripts/build.ts` 执行，需要 bun 运行时。
