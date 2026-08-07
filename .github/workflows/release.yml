@@ -60,8 +60,11 @@ jobs:
       # Trusted publishing：无需 NODE_AUTH_TOKEN / NPM_TOKEN。
       # npm CLI 在 environment=npm-publish 下自动获取 OIDC token 完成鉴权。
       # --provenance 自动生成供应链证明（OIDC 下默认启用，显式声明更清晰）。
+      # 清空 NODE_AUTH_TOKEN 避免 setup-node 的 registry-url 占位符干扰 OIDC 自动检测。
       - name: Publish to npm
         run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ""
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
