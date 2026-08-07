@@ -1,11 +1,5 @@
 import { describe, it, expect } from "vite-plus/test";
-import {
-  bucketizeAt,
-  failRatioSeverity,
-  windowMsFor,
-  MAX_SAMPLES,
-  BUCKET_COUNT,
-} from "../history.ts";
+import { bucketizeAt, failRatioSeverity, windowMsFor, BUCKET_COUNT } from "../history.ts";
 import type { Sample } from "../types.ts";
 
 describe("windowMsFor", () => {
