@@ -71,11 +71,11 @@
 	}
 
 	function waitForResult(id: string, timeoutMs: number): Promise<{ ok: boolean; latencyMs: number; reason: string } | null> {
-		const before = get(latest).get(id)?.at ?? 0;
+		const before = get(latest)[id]?.at ?? 0;
 		return new Promise((resolve) => {
 			const deadline = Date.now() + timeoutMs;
 			const check = () => {
-				const l = get(latest).get(id);
+				const l = get(latest)[id];
 				if (l && l.at > before) resolve({ ok: l.ok, latencyMs: l.latencyMs, reason: l.reason });
 				else if (Date.now() > deadline) resolve(null);
 				else setTimeout(check, 200);
@@ -86,8 +86,7 @@
 
 	async function toggle(id: string) {
 		await api.togglePause(id);
-		const list = await api.list();
-		statuses.set(list);
+		// 投影自动推送变更，无需手动重拉。
 	}
 
 	// ── edit dialog ──
@@ -139,8 +138,7 @@
 			chartPeriod: dlgChartPeriod,
 		};
 		await api.update(editingId, input);
-		const list = await api.list();
-		statuses.set(list);
+		// 投影自动推送变更，无需手动重拉。
 		dialogOpen = false;
 		toast.success("Settings saved");
 	}

@@ -19,11 +19,14 @@
 
 	// 连接 WS 订阅 wall 投影：连接后自动推送全量状态快照。
 	connect();
-	// 投影到达后标记 loaded（首次 state 消息触发）。
+	// 投影到达后标记 loaded。首个 wall 投影快照可能 targets 为空（合法），
+	// 所以用 connected + 首次 statuses 写入双重判断。
 	// 兜底：若 WS 不可用，5s 后强制 loaded（离线降级）。
 	let loadedTimer = setTimeout(() => loaded.set(true), 5000);
+	let projectionReceived = false;
 	statuses.subscribe((list) => {
-		if (list.length > 0) {
+		if (!projectionReceived && list.length >= 0 && $connected) {
+			projectionReceived = true;
 			clearTimeout(loadedTimer);
 			loaded.set(true);
 		}
