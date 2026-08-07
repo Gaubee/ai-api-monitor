@@ -60,9 +60,11 @@ jobs:
         run: pnpm build
 
       # Trusted publishing：npm CLI 检测到 id-token:write 权限后自动用 OIDC 鉴权，
-      # 无需 NODE_AUTH_TOKEN / NPM_TOKEN。--provenance 在 OIDC 下自动生成供应链证明。
+      # 无需 NODE_AUTH_TOKEN / NPM_TOKEN。
+      # 注意：--provenance（sigstore 供应链证明）仅支持 public 仓库。
+      # 本仓库为 private，故不启用 provenance；OIDC trusted publishing 仍正常工作。
       - name: Publish to npm
-        run: npm publish --provenance --access public
+        run: npm publish --access public
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
