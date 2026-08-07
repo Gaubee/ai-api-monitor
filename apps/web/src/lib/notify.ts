@@ -29,7 +29,10 @@ function playTonePair(freqA: number, freqB: number): void {
   const ctx = getCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
-  for (const [freq, start] of [[freqA, 0], [freqB, 0.15]] as const) {
+  for (const [freq, start] of [
+    [freqA, 0],
+    [freqB, 0.15],
+  ] as const) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = "sine";
@@ -55,7 +58,10 @@ export function playFailureChime(): void {
   const ctx = getCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
-  for (const [freq, start] of [[659, 0], [392, 0.18]] as const) {
+  for (const [freq, start] of [
+    [659, 0],
+    [392, 0.18],
+  ] as const) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = "triangle";

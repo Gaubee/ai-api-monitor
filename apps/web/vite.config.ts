@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, lazyPlugins } from "vite-plus";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
@@ -8,16 +8,16 @@ import path from "node:path";
 const serverPort = process.env.API_MONITOR_SERVER_PORT ?? "3001";
 
 export default defineConfig({
-	plugins: [tailwindcss(), svelte()],
-	resolve: {
-		alias: {
-			$lib: path.resolve("./src/lib"),
-		},
-	},
-	server: {
-		proxy: {
-			"/api": `http://localhost:${serverPort}`,
-			"/ws": { target: `ws://localhost:${serverPort}`, ws: true },
-		},
-	},
+  plugins: lazyPlugins(() => [tailwindcss(), svelte()]),
+  resolve: {
+    alias: {
+      $lib: path.resolve("./src/lib"),
+    },
+  },
+  server: {
+    proxy: {
+      "/api": `http://localhost:${serverPort}`,
+      "/ws": { target: `ws://localhost:${serverPort}`, ws: true },
+    },
+  },
 });

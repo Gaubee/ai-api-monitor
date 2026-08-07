@@ -17,8 +17,12 @@ class ToastStore {
     setTimeout(() => this.dismiss(id), durationMs);
   }
 
-  success(message: string) { this.show(message, "success"); }
-  error(message: string) { this.show(message, "error", 6000); }
+  success(message: string) {
+    this.show(message, "success");
+  }
+  error(message: string) {
+    this.show(message, "error", 6000);
+  }
 
   dismiss(id: number) {
     this.items = this.items.filter((t) => t.id !== id);

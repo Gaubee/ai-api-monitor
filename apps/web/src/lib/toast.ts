@@ -19,7 +19,8 @@ function show(message: string, opts: ToastOptions = {}): void {
   el.textContent = message;
   const closeBtn = document.createElement("button");
   closeBtn.textContent = "✕";
-  closeBtn.style.cssText = "margin-left:8px;opacity:0.6;cursor:pointer;background:none;border:none;color:inherit;font-size:14px;";
+  closeBtn.style.cssText =
+    "margin-left:8px;opacity:0.6;cursor:pointer;background:none;border:none;color:inherit;font-size:14px;";
   closeBtn.onclick = () => dismiss(el);
   el.appendChild(closeBtn);
   container.appendChild(el);
@@ -31,7 +32,8 @@ function getContainer(): HTMLElement {
   if (!el) {
     el = document.createElement("div");
     el.id = "__toast_container";
-    el.style.cssText = "position:fixed;bottom:16px;right:16px;z-index:9999;display:flex;flex-direction:column;gap:8px;pointer-events:none;";
+    el.style.cssText =
+      "position:fixed;bottom:16px;right:16px;z-index:9999;display:flex;flex-direction:column;gap:8px;pointer-events:none;";
     document.body.appendChild(el);
   }
   return el;
@@ -43,7 +45,13 @@ function dismiss(el: HTMLElement): void {
 }
 
 export const toast = {
-  success(message: string) { show(message, { type: "success" }); },
-  error(message: string) { show(message, { type: "error", durationMs: 6000 }); },
-  info(message: string) { show(message, { type: "info" }); },
+  success(message: string) {
+    show(message, { type: "success" });
+  },
+  error(message: string) {
+    show(message, { type: "error", durationMs: 6000 });
+  },
+  info(message: string) {
+    show(message, { type: "info" });
+  },
 };

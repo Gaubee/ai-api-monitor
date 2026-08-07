@@ -2,13 +2,13 @@ import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 
 export function cn(...inputs: ClassValue[]) {
-	return twMerge(clsx(inputs));
+  return twMerge(clsx(inputs));
 }
 
 /// shadcn-svelte utility: merges a type with an optional `el` ref so components
 /// can forward a DOM element to the consumer.
 export type WithElementRef<T, U extends HTMLElement = HTMLElement> = T & {
-	el?: U;
+  el?: U;
 };
 
 /// shadcn-svelte utility: strips the `child` snippet from a type.
@@ -19,4 +19,3 @@ export type WithoutChildren<T> = T extends { children?: unknown } ? Omit<T, "chi
 
 /// shadcn-svelte utility: strips both `child` and `children`.
 export type WithoutChildrenOrChild<T> = WithoutChildren<WithoutChild<T>>;
-

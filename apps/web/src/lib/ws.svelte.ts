@@ -10,8 +10,8 @@
 
 import { writable, type Writable } from "svelte/store";
 import type { ProbeResult, Sample } from "@api-monitor/shared";
-import type { WsMessage, TargetStatus } from "@api-monitor/shared";
-import type { EndpointStatus } from "$lib/api";
+import type { WsMessage } from "@api-monitor/shared";
+import type { TargetStatus } from "$lib/api";
 
 export const statuses: Writable<TargetStatus[]> = writable([]);
 export const latest: Writable<Map<string, ProbeResult>> = writable(new Map());
@@ -19,7 +19,12 @@ export const connected: Writable<boolean> = writable(false);
 
 /// Status transition events for notifications.
 /// `recoveries` fires on down→ok; `failures` fires on ok→down.
-export interface TransitionEvent { targetId: string; providerName: string; model: string; at: number; }
+export interface TransitionEvent {
+  targetId: string;
+  providerName: string;
+  model: string;
+  at: number;
+}
 export const recoveries: Writable<TransitionEvent | null> = writable(null);
 export const failures: Writable<TransitionEvent | null> = writable(null);
 
@@ -36,7 +41,10 @@ notifyEnabled.subscribe((v) => {
 
 /// Live sample history per target, appended in real time by the WS handler.
 /// Components seed initial history via `setHistory()` then read `$histories`.
-export interface HistoryEntry { samples: Sample[]; loaded: boolean; }
+export interface HistoryEntry {
+  samples: Sample[];
+  loaded: boolean;
+}
 export const histories: Writable<Record<string, HistoryEntry>> = writable({});
 
 export function setHistory(id: string, entry: HistoryEntry): void {
@@ -67,14 +75,18 @@ export function connect(): void {
     cleanup();
     setTimeout(() => connect(), 2000);
   };
-  ws.onerror = () => { ws?.close(); };
+  ws.onerror = () => {
+    ws?.close();
+  };
   ws.onmessage = (ev) => {
     lastPong = Date.now();
     if (ev.data === "pong" || ev.data === "ping") return;
     try {
       const msg = JSON.parse(ev.data as string) as WsMessage;
       handle(msg);
-    } catch { /* ignore malformed */ }
+    } catch {
+      /* ignore malformed */
+    }
   };
 }
 
@@ -91,7 +103,10 @@ function startPing(): void {
 }
 
 function stopPing(): void {
-  if (pingTimer !== null) { clearInterval(pingTimer); pingTimer = null; }
+  if (pingTimer !== null) {
+    clearInterval(pingTimer);
+    pingTimer = null;
+  }
 }
 
 function cleanup(): void {
@@ -110,31 +125,50 @@ function handle(msg: WsMessage): void {
     });
     // Update statuses summary + detect status transitions for notifications.
     statuses.update((arr) => {
-      let transition: { providerName: string; model: string; type: "recovery" | "failure" } | null = null;
-      const next = arr.map((s) => {
-        if (s.target.id !== r.targetId) return s;
-        // Detect transitions: down→ok (recovery) or ok→down (failure).
-        if (s.probed) {
-          if (r.ok && !s.lastOk) {
-            transition = { providerName: s.target.providerName, model: s.target.model, type: "recovery" };
-          } else if (!r.ok && s.lastOk) {
-            transition = { providerName: s.target.providerName, model: s.target.model, type: "failure" };
-          }
-        }
-        return {
-          ...s,
-          probed: true,
-          lastOk: r.ok,
-          lastLatencyMs: r.latencyMs,
-          lastAtMs: r.at,
-          consecutiveFailures: r.ok ? 0 : s.consecutiveFailures + 1,
-          probeCount: s.probeCount + 1,
-        };
-      });
+      // Detect transition from the *previous* state before mutating.
+      const prev = arr.find((s) => s.target.id === r.targetId);
+      const transition =
+        prev?.probed && r.ok && !prev.lastOk
+          ? {
+              providerName: prev.target.providerName,
+              model: prev.target.model,
+              type: "recovery" as const,
+            }
+          : prev?.probed && !r.ok && prev.lastOk
+            ? {
+                providerName: prev.target.providerName,
+                model: prev.target.model,
+                type: "failure" as const,
+              }
+            : null;
+
+      const next = arr.map((s) =>
+        s.target.id !== r.targetId
+          ? s
+          : {
+              ...s,
+              probed: true,
+              lastOk: r.ok,
+              lastLatencyMs: r.latencyMs,
+              lastAtMs: r.at,
+              consecutiveFailures: r.ok ? 0 : s.consecutiveFailures + 1,
+              probeCount: s.probeCount + 1,
+            },
+      );
       if (transition?.type === "recovery") {
-        recoveries.set({ targetId: r.targetId, providerName: transition.providerName, model: transition.model, at: r.at });
+        recoveries.set({
+          targetId: r.targetId,
+          providerName: transition.providerName,
+          model: transition.model,
+          at: r.at,
+        });
       } else if (transition?.type === "failure") {
-        failures.set({ targetId: r.targetId, providerName: transition.providerName, model: transition.model, at: r.at });
+        failures.set({
+          targetId: r.targetId,
+          providerName: transition.providerName,
+          model: transition.model,
+          at: r.at,
+        });
       }
       return next;
     });
@@ -143,12 +177,14 @@ function handle(msg: WsMessage): void {
       const entry = h[r.targetId];
       if (!entry || !entry.loaded) return h;
       if (entry.samples.length > 0 && entry.samples[entry.samples.length - 1].t >= r.at) return h;
-      const samples = entry.samples.length >= MAX_HISTORY
-        ? [...entry.samples.slice(-(MAX_HISTORY - 1)), { t: r.at, ok: r.ok, latencyMs: r.latencyMs }]
-        : [...entry.samples, { t: r.at, ok: r.ok, latencyMs: r.latencyMs }];
+      const samples =
+        entry.samples.length >= MAX_HISTORY
+          ? [
+              ...entry.samples.slice(-(MAX_HISTORY - 1)),
+              { t: r.at, ok: r.ok, latencyMs: r.latencyMs },
+            ]
+          : [...entry.samples, { t: r.at, ok: r.ok, latencyMs: r.latencyMs }];
       return { ...h, [r.targetId]: { samples, loaded: true } };
     });
   }
 }
-
-export type { EndpointStatus };
