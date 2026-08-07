@@ -1,0 +1,64 @@
+# Release — npm Trusted Publishing (OIDC) + GitHub Release
+#
+# 发布模型：tag 驱动。本地 bump package.json version + 打 tag vX.Y.Z + push 即触发。
+# 鉴权：npm Trusted Publishing (tokenless OIDC)。无需 NPM_TOKEN。
+#   npm 侧配置（必须与下面字段严格一致，否则 publish 返回 404）：
+#     - Repository:  Gaubee/ai-api-monitor
+#     - Workflow:    release.yml   ← 当前文件名
+#     - Environment: npm-publish   ← 对应 job.environment
+#
+# 首次发布前提：包必须已在 npm 存在（已用 pnpm-pub 创建占位符 ai-api-monitor@0.0.0）。
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+# id-token: write → OIDC trusted publishing 必需（npm 用它鉴权）
+# contents: write → softprops/action-gh-release 创建 GitHub Release
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    # 必须与 npm trusted publisher 配置的 environment 名一致。
+    environment: npm-publish
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # 全量质量门禁：staged hook 只跑格式化，type-aware lint 在这里全量执行。
+      - name: Lint & typecheck
+        run: vp check
+
+      - name: Build
+        run: pnpm build
+
+      # Trusted publishing：无需 NODE_AUTH_TOKEN / NPM_TOKEN。
+      # npm CLI 在 environment=npm-publish 下自动获取 OIDC token 完成鉴权。
+      # --provenance 自动生成供应链证明（OIDC 下默认启用，显式声明更清晰）。
+      - name: Publish to npm
+        run: npm publish --provenance --access public
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
