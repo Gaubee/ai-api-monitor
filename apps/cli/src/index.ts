@@ -106,17 +106,17 @@ async function main() {
       const state = getDaemonState();
       if (state && isDaemonRunning()) {
         const uptime = Math.round((Date.now() - state.startedAt) / 1000);
-        // 本地端口 URL 始终展示（保底访问）；portless URL 作为额外展示行。
-        const portlessServerLine = state.portlessServerUrl
-          ? `\n  Server (portless): ${state.portlessServerUrl}`
-          : "";
-        const portlessWebLine = state.portlessWebUrl
-          ? `\n  Web (portless):    ${state.portlessWebUrl}`
-          : "";
+        // 对外入口：portless 在用时展示稳定 .localhost，否则本地端口。
+        // server 是 web 的内部后端（vite proxy 同源转发），不对外暴露。
+        const entryUrl = state.portlessUrl ?? state.webUrl;
+        const entryLabel = state.portlessUrl ? "Entry:    " : "Web:       ";
+        const portNote = state.portlessUrl
+          ? `  (portless → web :${state.webPort})`
+          : `  (port ${state.webPort})`;
         console.log(`Daemon running:
   PID:       ${state.pid}
-  Server:    ${state.serverUrl}  (port ${state.serverPort})${portlessServerLine}
-  Web:       ${state.webUrl}  (port ${state.webPort})${portlessWebLine}
+  ${entryLabel}${entryUrl}${portNote}
+  Server:    ${state.serverUrl}  (internal, port ${state.serverPort})
   Uptime:    ${uptime}s`);
       } else {
         console.log("Daemon is not running.");
@@ -135,12 +135,11 @@ async function main() {
     if (!getDaemonState()) {
       await ensurePortlessRunningInteractive();
     }
-    const { serverUrl, webUrl, displayServerUrl, displayWebUrl } = await ensureDaemon();
+    const { serverUrl, webUrl, displayWebUrl } = await ensureDaemon();
     // portless 在用时，展示稳定 .localhost URL，并附本地端口 URL 作为备选。
-    const altServerLine = displayServerUrl !== serverUrl ? `\n  API (port):    ${serverUrl}` : "";
-    const altWebLine = displayWebUrl !== webUrl ? `\n  Web (port):    ${webUrl}` : "";
-    console.log(`\n  Web UI: ${displayWebUrl}${altWebLine}`);
-    console.log(`  API:    ${displayServerUrl}${altServerLine}`);
+    const altLine = displayWebUrl !== webUrl ? `\n  Web (port):    ${webUrl}` : "";
+    console.log(`\n  Web UI: ${displayWebUrl}${altLine}`);
+    console.log(`  API:    ${serverUrl}  (internal, proxied via web)`);
     console.log(`\n  Press Ctrl+C to stop this terminal (daemon continues in background).\n`);
     // Keep the terminal attached so the user can Ctrl+C.
     // The daemon itself runs independently.

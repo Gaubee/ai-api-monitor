@@ -103,9 +103,8 @@ export interface DaemonState {
   /// 本地端口 URL —— 始终独立可用（portless 是扩展能力，不可取代本地访问）。
   serverUrl: string;
   webUrl: string;
-  /// portless 稳定 .localhost URL —— portless 在用时存在，否则 null。
-  portlessServerUrl: string | null;
-  portlessWebUrl: string | null;
+  /// portless 稳定 .localhost URL（对外唯一入口 web）。portless 在用时存在，否则 null。
+  portlessUrl: string | null;
 }
 
 export function readDaemonState(): DaemonState | null {
@@ -130,8 +129,7 @@ export function readDaemonState(): DaemonState | null {
       startedAt: raw.startedAt,
       serverUrl: raw.serverUrl,
       webUrl: raw.webUrl,
-      portlessServerUrl: raw.portlessServerUrl ?? null,
-      portlessWebUrl: raw.portlessWebUrl ?? null,
+      portlessUrl: raw.portlessUrl ?? null,
     };
   } catch {
     return null;
@@ -249,23 +247,22 @@ export async function runDaemon(): Promise<void> {
   const ts = () => new Date().toISOString();
   logStream.write(`\n${ts()} === Daemon starting (pid=${process.pid}) ===\n`);
 
-  // ── Portless: if proxy ready, register aliases for stable .localhost URLs ──
+  // ── Portless: if proxy ready, register ONE alias for the web entry ──
   // portless 是扩展能力：本地端口始终独立监听，portless URL 仅作展示增强。
-  // 前台 CLI 在启动 daemon 前已交互确认 portless 就绪，此处直接探测即可。
+  // server 是 web 的内部后端（vite proxy 同源转发 /api /ws），无需独立暴露；
+  // 用户只访问 web 一个入口，故只注册 web 别名 ai-api-monitor.localhost。
   const usePortless = detectPortless();
-  let portlessServerUrl: string | null = null;
-  let portlessWebUrl: string | null = null;
+  let portlessUrl: string | null = null;
   if (usePortless) {
-    portlessServerUrl = registerPortlessAlias("server", serverPort);
-    portlessWebUrl = registerPortlessAlias("web", webPort);
-    logStream.write(`${ts()} Portless: server=${portlessServerUrl}, web=${portlessWebUrl}\n`);
+    portlessUrl = registerPortlessAlias(null, webPort);
+    logStream.write(`${ts()} Portless: web=${portlessUrl}\n`);
   }
 
   // 本地端口 URL —— 内部健康检查 / 轮询 / 用户访问始终走这里，永不被 portless 取代。
   const serverUrl = `http://localhost:${serverPort}`;
   const webUrl = `http://localhost:${webPort}`;
   // 展示 URL：portless 在用时优先展示稳定 .localhost URL（tray、open web）。
-  const displayWebUrl = portlessWebUrl ?? webUrl;
+  const displayWebUrl = portlessUrl ?? webUrl;
 
   const children: ChildProcess[] = [];
   let exiting = false;
@@ -289,10 +286,9 @@ export async function runDaemon(): Promise<void> {
           /* dead */
         }
       }
-      // Clean up portless aliases if they were registered.
+      // Clean up portless alias if it was registered.
       if (usePortless) {
-        removePortlessAlias("server");
-        removePortlessAlias("web");
+        removePortlessAlias(null);
       }
       clearDaemonState();
       logStream.write(`${ts()} Daemon stopped.\n`);
@@ -378,8 +374,7 @@ export async function runDaemon(): Promise<void> {
     startedAt: Date.now(),
     serverUrl,
     webUrl,
-    portlessServerUrl,
-    portlessWebUrl,
+    portlessUrl,
   });
   logStream.write(`${ts()} Daemon ready. state written to ${STATE_FILE}\n`);
 
@@ -478,13 +473,13 @@ export async function restartDaemon(): Promise<DaemonState> {
 }
 
 /// Ensure daemon is running; start if needed. Returns localhost + display URLs.
-/// - `serverUrl`/`webUrl`: 本地端口 URL（始终可用，内部通信与保底访问）。
-/// - `displayServerUrl`/`displayWebUrl`: 展示 URL —— portless 在用时为稳定 .localhost URL，
-///   否则退化为本地端口 URL。
+/// - `serverUrl`: server 本地端口 URL（内部通信，始终 localhost，从不经 portless）。
+/// - `webUrl`: web 本地端口 URL（保底访问）。
+/// - `displayWebUrl`: 对外展示 URL —— portless 在用时为稳定 .localhost URL，
+///   否则退化为本地端口 URL。server 无展示 URL（它是 web 的内部后端）。
 export async function ensureDaemon(): Promise<{
   serverUrl: string;
   webUrl: string;
-  displayServerUrl: string;
   displayWebUrl: string;
 }> {
   let state = getDaemonState();
@@ -494,7 +489,6 @@ export async function ensureDaemon(): Promise<{
   return {
     serverUrl: state.serverUrl,
     webUrl: state.webUrl,
-    displayServerUrl: state.portlessServerUrl ?? state.serverUrl,
-    displayWebUrl: state.portlessWebUrl ?? state.webUrl,
+    displayWebUrl: state.portlessUrl ?? state.webUrl,
   };
 }

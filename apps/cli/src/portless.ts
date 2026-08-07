@@ -57,23 +57,26 @@ export function getPortlessStatus(): PortlessStatus {
 }
 
 /// 为指定端口注册 portless 别名，返回稳定 .localhost URL。失败返回 null。
-export function registerPortlessAlias(name: string, port: number): string | null {
+/// name 为 null 时注册主别名 `ai-api-monitor`（对外唯一入口 web）。
+export function registerPortlessAlias(name: string | null, port: number): string | null {
+  const alias = name ? `ai-api-monitor-${name}` : "ai-api-monitor";
   try {
-    const r = spawnSync("portless", ["alias", `ai-api-monitor-${name}`, String(port)], {
+    const r = spawnSync("portless", ["alias", alias, String(port)], {
       encoding: "utf8",
       stdio: ["pipe", "pipe", "pipe"],
     });
     if (r.status !== 0) return null;
-    return `https://ai-api-monitor-${name}.localhost`;
+    return `https://${alias}.localhost`;
   } catch {
     return null;
   }
 }
 
-/// 移除 portless 别名（shutdown 清理）。
-export function removePortlessAlias(name: string): void {
+/// 移除 portless 别名（shutdown 清理）。name 为 null 时移除主别名。
+export function removePortlessAlias(name: string | null): void {
+  const alias = name ? `ai-api-monitor-${name}` : "ai-api-monitor";
   try {
-    spawnSync("portless", ["alias", "--remove", `ai-api-monitor-${name}`], {
+    spawnSync("portless", ["alias", "--remove", alias], {
       encoding: "utf8",
       stdio: ["pipe", "pipe", "pipe"],
     });
