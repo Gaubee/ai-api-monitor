@@ -2,7 +2,6 @@
 	import { readRoute, nav } from "$lib/router";
 	import { statuses, connected, connect, recoveries, failures, notifyEnabled } from "$lib/ws.svelte";
 	import { api } from "$lib/api";
-	import { playRecoveryChime, playFailureChime } from "$lib/notify";
 	import { Button } from "$lib/components/ui/button";
 	import WallRoute from "$lib/components/WallRoute.svelte";
 	import ConfigRoute from "$lib/components/ConfigRoute.svelte";
@@ -33,21 +32,19 @@
 	let okCount = $derived($statuses.filter((s) => s.probed && s.lastOk).length);
 	let totalCount = $derived($statuses.length);
 
-	// Recovery notification (down→ok): optimistic ascending chime.
+	// Recovery notification (down→ok): toast only. Sound is played by the daemon.
 	$effect(() => {
 		const ev = $recoveries;
 		if (!ev) return;
 		if (!get(notifyEnabled)) return;
-		playRecoveryChime();
 		toast.success(`✅ Recovered: ${ev.providerName} / ${ev.model}`);
 	});
 
-	// Failure notification (ok→down): pessimistic descending chime.
+	// Failure notification (ok→down): toast only. Sound is played by the daemon.
 	$effect(() => {
 		const ev = $failures;
 		if (!ev) return;
 		if (!get(notifyEnabled)) return;
-		playFailureChime();
 		toast.error(`🔴 Down: ${ev.providerName} / ${ev.model}`);
 	});
 

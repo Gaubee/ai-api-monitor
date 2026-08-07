@@ -112,13 +112,16 @@ export function renderDashboard(
 ) {
   const { header, list } = widgets;
 
-  // Header: title + ok/total + connection indicator + recovery alert.
+  // Header: title + ok/total + connection indicator + web URL + recovery alert.
   const enabled = state.statuses.filter((s) => s.target.enabled);
   const okCount = enabled.filter((s) => s.probed && s.lastOk).length;
   const conn = state.connected
     ? `{green-fg}● live{/}`
     : `{yellow-fg}● reconnecting…{/}`;
   const notifyTag = state.notifyEnabled ? `{green-fg}🔔{/}` : `{gray-fg}🔔off{/}`;
+  const webUrl = process.env.WEB_URL
+    ? `  {gray-fg}web: ${process.env.WEB_URL}{/}`
+    : "";
   // Transition message: show for 10 seconds after recovery or failure.
   let transitionMsg = "";
   if (state.lastTransition && Date.now() - state.lastTransition.at < 10_000) {
@@ -129,7 +132,7 @@ export function renderDashboard(
     }
   }
   header.setContent(
-    ` {bold}API Monitor{/}   ${okCount}/${enabled.length} ok   ${conn}   ${notifyTag}${transitionMsg}`,
+    ` {bold}API Monitor{/}   ${okCount}/${enabled.length} ok   ${conn}   ${notifyTag}${webUrl}${transitionMsg}`,
   );
 
   // Each enabled target becomes multiple list lines (card).
