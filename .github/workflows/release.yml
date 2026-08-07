@@ -38,7 +38,9 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # Node 24 自带 npm 11，trusted publishing (OIDC) 要求 npm ≥ 11.5.1。
+          # Node 22 的 npm 10 不支持完整 OIDC 握手 → 匿名 PUT → 404。
+          node-version: 24
           registry-url: https://registry.npmjs.org
           cache: pnpm
 
