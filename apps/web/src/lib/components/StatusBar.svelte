@@ -19,6 +19,7 @@
 	import { bucketizeAt, windowMsFor } from "@api-monitor/shared";
 	import { ChartContainer, type ChartConfig } from "$lib/components/ui/chart";
 	import { Chart, Bars } from "layerchart/svg";
+	import { onDestroy } from "svelte";
 
 	let {
 		samples,
@@ -30,11 +31,16 @@
 		now,
 	}: { samples: Sample[]; period?: PeriodKey; now?: number } = $props();
 
-	/// Use the latest sample timestamp if it is newer than mount time — this
-	/// keeps the chart window anchored to the most recent data instead of a
-	/// stale fixed timestamp.
+	// ── 1Hz 时钟：驱动 chart 时间窗口沿时间线推进 ──
+	// 无新数据时，bucketizeAt 的 nowMs 推进让旧的 bucket 滑出窗口、
+	// 新的 "no data" bucket 滑入，chart 视觉上保持"活的"。
+	// $derived 链条保证：buckets 内容不变时 chartData 不变 → 不重绘。
+	let nowTick = $state(Date.now());
+	const tickInterval = setInterval(() => (nowTick = Date.now()), 1000);
+	onDestroy(() => clearInterval(tickInterval));
+
 	const effectiveNow = $derived(
-		now ?? Math.max(Date.now(), ...samples.map((s) => s.t)),
+		now ?? Math.max(nowTick, ...samples.map((s) => s.t)),
 	);
 
 	const winMs = $derived(windowMsFor(period, 0, 0));

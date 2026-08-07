@@ -6,6 +6,7 @@ import { WebSocketServer } from "ws";
 import { cors } from "hono/cors";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { ClientMsgSchema } from "@api-monitor/shared";
 import { app } from "./app.ts";
 import { store } from "./store.ts";
 import { engine } from "./engine.ts";
@@ -24,10 +25,24 @@ app.get(
       hub.add(ws as unknown as Parameters<typeof hub.add>[0]);
     },
     onMessage(evt, ws) {
-      // Heartbeat: client sends "ping", reply "pong" so the client knows the
-      // connection is alive (detects silently-dropped proxy connections).
-      if (evt.data === "ping") {
+      const raw = evt.data;
+      // 心跳：文本帧 "ping" → 回 "pong"。
+      if (raw === "ping") {
         (ws as unknown as Parameters<typeof hub.add>[0]).send("pong");
+        return;
+      }
+      // 业务上行：subscribe / set-prefs（JSON）。
+      if (typeof raw !== "string") return;
+      try {
+        const msg = ClientMsgSchema.parse(JSON.parse(raw));
+        const w = ws as unknown as Parameters<typeof hub.add>[0];
+        if (msg.type === "subscribe") {
+          hub.subscribe(w, msg.projection);
+        } else if (msg.type === "set-prefs") {
+          store.setPrefs(msg.prefs);
+        }
+      } catch {
+        /* 无效 JSON，忽略 */
       }
     },
     onClose(_evt, ws) {

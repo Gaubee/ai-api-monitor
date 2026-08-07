@@ -14,6 +14,8 @@ import type {
   ProbeResult,
   ProbeDetail,
   AgentProvider,
+  AppPrefs,
+  TargetStatus,
 } from "@api-monitor/shared";
 import { MAX_SAMPLES } from "@api-monitor/shared";
 import { loadConfig, saveConfig, clampInterval } from "./config.ts";
@@ -35,6 +37,8 @@ export interface TargetState {
 class Store {
   private states = new Map<string, TargetState>();
   private agentProviders: AgentProvider[] = [];
+  /// 全局偏好（后端权威，持久化到 config.toml 顶层）。
+  prefs: AppPrefs = { notifyEnabled: true };
 
   constructor() {
     this.reload();
@@ -42,12 +46,13 @@ class Store {
 
   reload(): void {
     this.agentProviders = loadAllAgentProviders();
-    const stored = loadConfig();
+    const loaded = loadConfig();
+    this.prefs = loaded.prefs;
 
     this.states.clear();
 
     // 1. Load manual targets from config.toml (the only persisted source).
-    for (const s of stored) {
+    for (const s of loaded.targets) {
       if (s.source !== "manual") continue; // ignore legacy codex/agent entries
       const target = this.resolveManualStored(s);
       if (target) this.states.set(target.id, this.freshState(target));
@@ -79,7 +84,9 @@ class Store {
     }
   }
 
-  private resolveManualStored(s: ReturnType<typeof loadConfig>[number]): ProbeTarget | null {
+  private resolveManualStored(
+    s: ReturnType<typeof loadConfig>["targets"][number],
+  ): ProbeTarget | null {
     return {
       id: s.id,
       source: "manual",
@@ -93,6 +100,15 @@ class Store {
       paused: s.paused ?? false,
       chartPeriod: (s.chartPeriod ?? "inherit") as ProbeTarget["chartPeriod"],
     };
+  }
+
+  /// 更新全局偏好（多端同步的权威入口）。
+  setPrefs(patch: Partial<AppPrefs>): AppPrefs {
+    this.prefs = { ...this.prefs, ...patch };
+    this.persist();
+    hub.pushWall();
+    hub.pushTray();
+    return this.prefs;
   }
 
   private freshState(target: ProbeTarget): TargetState {
@@ -154,7 +170,7 @@ class Store {
     };
     this.states.set(id, this.freshState(target));
     this.persist();
-    hub.broadcastTargetsChanged();
+    hub.pushWall();
     return target;
   }
 
@@ -174,7 +190,7 @@ class Store {
     t.paused = input.paused;
     t.chartPeriod = input.chartPeriod;
     if (t.source === "manual") this.persist();
-    hub.broadcastTargetsChanged();
+    hub.pushWall();
     return t;
   }
 
@@ -183,7 +199,7 @@ class Store {
     if (!state) return null;
     state.target.enabled = !state.target.enabled;
     if (state.target.source === "manual") this.persist();
-    hub.broadcastTargetsChanged();
+    hub.pushWall();
     return state.target;
   }
 
@@ -192,7 +208,7 @@ class Store {
     if (!state) return null;
     state.target.paused = !state.target.paused;
     if (state.target.source === "manual") this.persist();
-    hub.broadcastTargetsChanged();
+    hub.pushWall();
     return state.target;
   }
 
@@ -202,13 +218,13 @@ class Store {
     if (state.target.source === "agent") {
       // Agent targets can't be deleted — disable in memory only.
       state.target.enabled = false;
-      hub.broadcastTargetsChanged();
+      hub.pushWall();
       return true;
     }
     const existed = this.states.delete(id);
     if (existed) {
       this.persist();
-      hub.broadcastTargetsChanged();
+      hub.pushWall();
     }
     return existed;
   }
@@ -253,7 +269,7 @@ class Store {
     return (allOk ? state.target.onSuccessSec : state.target.onFailSec) * 1000;
   }
 
-  listStatus() {
+  listStatus(): TargetStatus[] {
     return [...this.states.values()].map((s) => ({
       target: s.target,
       probed: s.probed,
@@ -265,10 +281,39 @@ class Store {
     }));
   }
 
-  /// Persist ONLY manual targets to config.toml.
+  // ── 定制投影计算 ──
+
+  /// wall 投影：Web/TUI 主视图 + 配置页面消费。
+  /// 全量快照（targets + histories + agentProviders + prefs），后端在变更时推送。
+  computeWallProjection() {
+    const statuses = this.listStatus();
+    const histories: Record<string, Sample[]> = {};
+    for (const [id, s] of this.states) {
+      histories[id] = s.samples;
+    }
+    return {
+      targets: statuses,
+      histories,
+      agentProviders: this.agentProviders,
+      prefs: this.prefs,
+    };
+  }
+
+  /// tray 投影：daemon tray 消费。精简为 {id,ok} + transition + notifyEnabled。
+  /// transition 由调用方（hub）维护上一帧状态做 diff 检测。
+  computeTrayTargets(): { id: string; ok: boolean }[] {
+    return [...this.states.values()]
+      .filter((s) => s.target.enabled)
+      .map((s) => ({ id: s.target.id, ok: s.probed && s.lastOk }));
+  }
+
+  /// Persist ONLY manual targets + prefs to config.toml.
   /// Agent targets are runtime-only — never written to disk.
   private persist(): void {
-    saveConfig(this.list().filter((t) => t.source === "manual"));
+    saveConfig(
+      this.list().filter((t) => t.source === "manual"),
+      this.prefs,
+    );
   }
 }
 

@@ -10,17 +10,14 @@
 	import Pencil from "@lucide/svelte/icons/pencil";
 	import Trash from "@lucide/svelte/icons/trash";
 
+	// CRUD 操作后无需手动 api.list() 重拉——wall 投影会自动推送变更。
 	async function remove(id: string) {
 		await api.remove(id);
-		const list = await api.list();
-		statuses.set(list);
 	}
 
 	/// Toggle enabled = visibility on wall (disabled = hidden). Does NOT affect probing.
 	async function toggleEnabled(id: string) {
 		await api.toggle(id);
-		const list = await api.list();
-		statuses.set(list);
 	}
 </script>
 

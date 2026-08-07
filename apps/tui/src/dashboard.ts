@@ -151,7 +151,7 @@ export function renderDashboard(
     const maxBars = 50;
     const line = sparklineLine(spark, maxBars);
     const pausedTag = s.target.paused ? " {yellow-fg}[paused]{/}" : "";
-    const sourceTag = s.target.source === "codex" ? "{cyan-fg}[codex]{/}" : "{gray-fg}[manual]{/}";
+    const sourceTag = s.target.source === "agent" ? "{cyan-fg}[agent]{/}" : "{gray-fg}[manual]{/}";
 
     items.push(
       `${statusDot(s)} {bold}${s.target.providerName}{/} / {gray-fg}${s.target.model}{/} ${sourceTag}${pausedTag}`,

@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { readRoute, nav } from "$lib/router";
-	import { statuses, connected, connect, recoveries, failures, notifyEnabled } from "$lib/ws.svelte";
-	import { api } from "$lib/api";
+	import { statuses, connected, connect, recoveries, failures, notifyEnabled, setNotifyEnabled } from "$lib/ws.svelte";
 	import { Button } from "$lib/components/ui/button";
 	import WallRoute from "$lib/components/WallRoute.svelte";
 	import ConfigRoute from "$lib/components/ConfigRoute.svelte";
@@ -18,15 +17,16 @@
 	const loaded = writable(false);
 	const errorMsg = writable("");
 
-	// Connect WebSocket for live probe results.
+	// 连接 WS 订阅 wall 投影：连接后自动推送全量状态快照。
 	connect();
-
-	api.list().then((list) => {
-		statuses.set(list);
-		loaded.set(true);
-	}).catch((e) => {
-		errorMsg.set(String(e));
-		loaded.set(true);
+	// 投影到达后标记 loaded（首次 state 消息触发）。
+	// 兜底：若 WS 不可用，5s 后强制 loaded（离线降级）。
+	let loadedTimer = setTimeout(() => loaded.set(true), 5000);
+	statuses.subscribe((list) => {
+		if (list.length > 0) {
+			clearTimeout(loadedTimer);
+			loaded.set(true);
+		}
 	});
 
 	let okCount = $derived($statuses.filter((s) => s.probed && s.lastOk).length);
@@ -49,7 +49,7 @@
 	});
 
 	function toggleNotify() {
-		notifyEnabled.update((v) => !v);
+		setNotifyEnabled(!get(notifyEnabled));
 	}
 </script>
 

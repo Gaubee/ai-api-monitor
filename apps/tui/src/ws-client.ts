@@ -1,37 +1,23 @@
 /*
- * ws-client — WebSocket client + reactive state for the TUI.
+ * ws-client — WebSocket 投影消费者（TUI 端）。
  *
- * Intent (orthogonal): connect to the server, maintain statuses + per-target
- * sample histories, and notify the dashboard on every change via onChange.
+ * 连接后发 subscribe("wall")，后端推送全量投影快照（仅在变更时）。
+ * 客户端直接把投影写入 TuiState，不再自己累加 probeCount / 检测 transition。
+ * recoveries/failures transition 事件从投影的 targets 变化派生（供 bell 通知）。
  *
- * Push model: server broadcasts probe-result over WS (no polling). Initial
- * data comes from REST: GET /api/targets + GET /api/targets/:id/history.
+ * Intent (orthogonal): 连接 server，维护投影状态，变更时通知 dashboard。
  */
 
-import { bucketizeAt, windowMsFor, type Sample, type ProbeResult } from "@api-monitor/shared";
+import {
+  bucketizeAt,
+  windowMsFor,
+  type Sample,
+  type TargetStatus,
+  type TransitionEvent,
+  type ServerMsg,
+} from "@api-monitor/shared";
 
-/// Mirrors the web client's TargetStatus (defined in web/api.ts, not shared).
-export interface TargetStatus {
-  target: {
-    id: string;
-    source: "codex" | "manual";
-    providerName: string;
-    baseUrl: string;
-    apiKey: string;
-    model: string;
-    onSuccessSec: number;
-    onFailSec: number;
-    enabled: boolean;
-    paused: boolean;
-    chartPeriod: string;
-  };
-  probed: boolean;
-  lastOk: boolean;
-  lastLatencyMs: number;
-  lastAtMs: number;
-  consecutiveFailures: number;
-  probeCount: number;
-}
+export type { TargetStatus };
 
 export interface TuiState {
   statuses: TargetStatus[];
@@ -39,26 +25,21 @@ export interface TuiState {
   connected: boolean;
   /// Last status transition event (recovery or failure). Dashboard reads
   /// this to emit a terminal bell + header message.
-  lastTransition: {
-    type: "recovery" | "failure";
-    providerName: string;
-    model: string;
-    at: number;
-  } | null;
+  lastTransition: TransitionEvent | null;
   notifyEnabled: boolean;
 }
 
-const MAX_HISTORY = 700;
 const PING_MS = 30_000;
 const PONG_TIMEOUT_MS = 75_000;
 
 export function createWsClient(
-  baseUrl: string,
+  _baseUrl: string,
   wsUrl: string,
 ): {
   state: TuiState;
   onChange: (cb: () => void) => void;
   connect: () => void;
+  setNotifyEnabled: (enabled: boolean) => void;
 } {
   const state: TuiState = {
     statuses: [],
@@ -72,32 +53,11 @@ export function createWsClient(
   let pingTimer: ReturnType<typeof setInterval> | null = null;
   let lastPong = 0;
 
+  // transition 检测：对比上一帧 statuses 的 lastOk。
+  let prevOkMap = new Map<string, boolean>();
+
   function emit() {
     listeners.forEach((cb) => cb());
-  }
-
-  async function fetchInitial() {
-    try {
-      const res = await fetch(`${baseUrl}/api/targets`);
-      state.statuses = (await res.json()) as TargetStatus[];
-      // Fetch history for each target in parallel.
-      await Promise.all(
-        state.statuses.map(async (s) => {
-          try {
-            const hRes = await fetch(
-              `${baseUrl}/api/targets/${encodeURIComponent(s.target.id)}/history`,
-            );
-            const samples = (await hRes.json()) as Sample[];
-            state.histories.set(s.target.id, samples);
-          } catch {
-            state.histories.set(s.target.id, []);
-          }
-        }),
-      );
-      emit();
-    } catch {
-      // Server not ready yet — will retry on next connect cycle.
-    }
   }
 
   function connect() {
@@ -107,25 +67,19 @@ export function createWsClient(
 
     ws.onopen = () => {
       state.connected = true;
+      // 订阅 wall 投影：立即推送全量快照，之后变更时推送。
+      ws?.send(JSON.stringify({ type: "subscribe", projection: "wall" }));
       startPing();
-      void fetchInitial();
       emit();
     };
 
     ws.onmessage = (ev) => {
       lastPong = Date.now();
       const data = ev.data as string;
-      // Heartbeat: plain text, not JSON.
       if (data === "ping" || data === "pong") return;
       try {
-        const msg = JSON.parse(data) as
-          | { type: "probe-result"; result: ProbeResult }
-          | { type: "targets-changed" };
-        if (msg.type === "probe-result") {
-          handleProbe(msg.result);
-        } else if (msg.type === "targets-changed") {
-          void fetchInitial();
-        }
+        const msg = JSON.parse(data) as ServerMsg;
+        handle(msg);
       } catch {
         /* ignore malformed */
       }
@@ -143,63 +97,40 @@ export function createWsClient(
     };
   }
 
-  function handleProbe(r: ProbeResult) {
-    // Detect status transitions BEFORE updating (need previous lastOk).
-    const prev = state.statuses.find((s) => s.target.id === r.targetId);
-    let transition: {
-      type: "recovery" | "failure";
-      providerName: string;
-      model: string;
-      at: number;
-    } | null = null;
-    if (prev && prev.probed) {
-      if (r.ok && !prev.lastOk) {
-        transition = {
-          type: "recovery",
-          providerName: prev.target.providerName,
-          model: prev.target.model,
-          at: r.at,
-        };
-      } else if (!r.ok && prev.lastOk) {
-        transition = {
-          type: "failure",
-          providerName: prev.target.providerName,
-          model: prev.target.model,
-          at: r.at,
-        };
+  /// 上行 set-prefs：切换通知开关（后端广播给所有端）。
+  function setNotifyEnabled(enabled: boolean) {
+    if (ws?.readyState === 1) {
+      ws.send(JSON.stringify({ type: "set-prefs", prefs: { notifyEnabled: enabled } }));
+    }
+  }
+
+  function handle(msg: ServerMsg) {
+    if (msg.type !== "state" || msg.projection !== "wall") return;
+    const { targets, histories: h, prefs: p } = msg;
+
+    // transition 检测：对比上一帧的 lastOk。
+    const currOkMap = new Map(targets.map((t) => [t.target.id, t.probed && t.lastOk]));
+    for (const [id, ok] of currOkMap) {
+      const prev = prevOkMap.get(id);
+      if (prev !== undefined && prev !== ok) {
+        const t = targets.find((s) => s.target.id === id);
+        if (t) {
+          state.lastTransition = {
+            type: ok ? "recovery" : "failure",
+            targetId: id,
+            providerName: t.target.providerName,
+            model: t.target.model,
+            at: t.lastAtMs || Date.now(),
+          };
+        }
       }
     }
+    prevOkMap = currOkMap;
 
-    // Update statuses row.
-    state.statuses = state.statuses.map((s) =>
-      s.target.id === r.targetId
-        ? {
-            ...s,
-            probed: true,
-            lastOk: r.ok,
-            lastLatencyMs: r.latencyMs,
-            lastAtMs: r.at,
-            consecutiveFailures: r.ok ? 0 : s.consecutiveFailures + 1,
-            probeCount: s.probeCount + 1,
-          }
-        : s,
-    );
-
-    // Emit transition event so the dashboard can alert (terminal bell).
-    if (transition) {
-      state.lastTransition = transition;
-    }
-    // Append to history ring buffer.
-    const cur = state.histories.get(r.targetId);
-    if (cur) {
-      if (cur.length === 0 || cur[cur.length - 1].t < r.at) {
-        const next =
-          cur.length >= MAX_HISTORY
-            ? [...cur.slice(-(MAX_HISTORY - 1)), { t: r.at, ok: r.ok, latencyMs: r.latencyMs }]
-            : [...cur, { t: r.at, ok: r.ok, latencyMs: r.latencyMs }];
-        state.histories.set(r.targetId, next);
-      }
-    }
+    // 投影直接写入 state（权威值）。
+    state.statuses = targets;
+    state.histories = new Map(Object.entries(h));
+    state.notifyEnabled = p.notifyEnabled;
     emit();
   }
 
@@ -233,6 +164,7 @@ export function createWsClient(
       listeners.push(cb);
     },
     connect,
+    setNotifyEnabled,
   };
 }
 

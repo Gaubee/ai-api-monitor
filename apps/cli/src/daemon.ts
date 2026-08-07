@@ -349,7 +349,7 @@ export async function runDaemon(): Promise<void> {
 
   // 4. Create tray (optional, non-fatal).
   try {
-    const { createStatusTray, startStatusPolling } = await import("./tray.ts");
+    const { createStatusTray, startTrayWs } = await import("./tray.ts");
     const trayHandle = await createStatusTray(
       displayWebUrl,
       () => {
@@ -357,7 +357,9 @@ export async function runDaemon(): Promise<void> {
       },
       () => cleanup(),
     );
-    startStatusPolling(serverUrl, async (s) => {
+    // tray 通过 WS 订阅 tray 投影（替代 HTTP 5s 轮询）。
+    const wsUrl = serverUrl.replace("http", "ws") + "/ws";
+    startTrayWs(wsUrl, async (s) => {
       await trayHandle.setStatus(s);
     });
     logStream.write(`${ts()} Tray created.\n`);

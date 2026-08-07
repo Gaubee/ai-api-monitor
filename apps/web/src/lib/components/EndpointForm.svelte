@@ -14,7 +14,7 @@
 	 */
 
 	import { go, nav } from "$lib/router";
-	import { statuses } from "$lib/ws.svelte";
+	import { statuses, agentProviders } from "$lib/ws.svelte";
 	import { api } from "$lib/api";
 	import { Card } from "$lib/components/ui/card";
 	import { Button } from "$lib/components/ui/button";
@@ -44,11 +44,8 @@
 	let chartPeriod = $state<string>("inherit");
 	const periodOptions = ["inherit", "1h", "3h", "12h", "1d", "3d", "7d"];
 
-	// ── discovered providers (async, loaded once) ──
-	let agentProviders = $state<AgentProvider[]>([]);
-	$effect(() => {
-		api.agents().then((a) => { agentProviders = a.providers; });
-	});
+	// ── discovered providers：从 wall 投影读取（实时同步，替代 api.agents() HTTP 拉）──
+	let agentProviders = $derived($agentProviders as AgentProvider[]);
 
 	// ── backfill from editing target ──
 	let formPopulated = $state(false);

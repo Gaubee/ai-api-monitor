@@ -24,7 +24,6 @@ export interface TrayStatus {
 }
 
 let tray: CreateTrayHandle | null = null;
-let pollTimer: ReturnType<typeof setInterval> | null = null;
 
 // ── Grid icon generation ──
 
@@ -191,10 +190,6 @@ export async function createStatusTray(
   }
 
   async function destroy(): Promise<void> {
-    if (pollTimer) {
-      clearInterval(pollTimer);
-      pollTimer = null;
-    }
     if (tray) {
       await tray.destroy();
       tray = null;
@@ -264,51 +259,88 @@ function playSound(type: "recovery" | "failure"): void {
   });
 }
 
-/// Poll the server for status, update the tray, and detect transitions.
-/// Plays a sound when a target goes down→ok (recovery) or ok→down (failure).
-export function startStatusPolling(
-  serverUrl: string,
-  setStatus: (status: TrayStatus) => Promise<void>,
-  intervalMs = 5000,
-): void {
-  let prevStatus = new Map<string, boolean>(); // targetId → lastOk
+/// 通过 WS 订阅 tray 投影，渲染图标 + 按 notifyEnabled/transition 播放声音。
+/// 替代旧的 HTTP 5s 轮询。tray 投影已含 transition 检测 + notifyEnabled（后端权威）。
+export function startTrayWs(wsUrl: string, setStatus: (status: TrayStatus) => Promise<void>): void {
+  let ws: WebSocket | null = null;
+  let lastTransitionAt = 0;
+  let pingTimer: ReturnType<typeof setInterval> | null = null;
+  let lastPong = 0;
+  const PING_MS = 30_000;
+  const PONG_TIMEOUT_MS = 75_000;
 
-  async function poll() {
-    try {
-      const res = await fetch(`${serverUrl}/api/targets`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const raw = (await res.json()) as {
-        target: { id: string; enabled: boolean };
-        probed: boolean;
-        lastOk: boolean;
-      }[];
-      const enabled = raw.filter((t) => t.target.enabled);
-      const targets: TargetStatus[] = enabled.map((t) => ({
-        id: t.target.id,
-        probed: t.probed,
-        ok: t.probed && t.lastOk,
-      }));
+  function connect() {
+    ws = new WebSocket(wsUrl);
+    lastPong = Date.now();
 
-      // Detect transitions and play sounds.
-      for (const t of targets) {
-        const prev = prevStatus.get(t.id);
-        if (prev !== undefined && prev !== t.ok) {
-          // Transition: if prev was true (ok) and now false → failure.
-          // If prev was false (down) and now true → recovery.
-          if (!t.ok && prev) playSound("failure");
-          if (t.ok && !prev) playSound("recovery");
+    ws.addEventListener("open", () => {
+      ws?.send(JSON.stringify({ type: "subscribe", projection: "tray" }));
+      startPing();
+    });
+
+    ws.addEventListener("message", async (ev) => {
+      lastPong = Date.now();
+      const data = ev.data as string;
+      if (data === "pong" || data === "ping") return;
+      try {
+        const msg = JSON.parse(data) as
+          | {
+              type: "state";
+              projection: "tray";
+              tray: {
+                targets: { id: string; ok: boolean }[];
+                transition: { type: "recovery" | "failure"; at: number } | null;
+                notifyEnabled: boolean;
+              };
+            }
+          | { type: "pong" };
+        if (msg.type === "state" && msg.projection === "tray") {
+          const { targets, transition, notifyEnabled } = msg.tray;
+          // 声音播放：仅当 notifyEnabled 开启且 transition 是新事件时。
+          if (notifyEnabled && transition && transition.at !== lastTransitionAt) {
+            lastTransitionAt = transition.at;
+            playSound(transition.type);
+          }
+          void setStatus({
+            targets: targets.map((t) => ({ id: t.id, probed: true, ok: t.ok })),
+            connected: true,
+          });
         }
+      } catch {
+        /* ignore malformed */
       }
+    });
 
-      // Update prevStatus.
-      prevStatus = new Map(targets.map((t) => [t.id, t.ok]));
+    ws.addEventListener("close", () => {
+      stopPing();
+      ws = null;
+      void setStatus({ targets: [], connected: false });
+      setTimeout(() => connect(), 2000);
+    });
 
-      await setStatus({ targets, connected: true });
-    } catch {
-      await setStatus({ targets: [], connected: false });
+    ws.addEventListener("error", () => {
+      ws?.close();
+    });
+  }
+
+  function startPing() {
+    stopPing();
+    lastPong = Date.now();
+    pingTimer = setInterval(() => {
+      if (Date.now() - lastPong > PONG_TIMEOUT_MS) {
+        ws?.close();
+        return;
+      }
+      if (ws?.readyState === WebSocket.OPEN) ws.send("ping");
+    }, PING_MS);
+  }
+
+  function stopPing() {
+    if (pingTimer !== null) {
+      clearInterval(pingTimer);
+      pingTimer = null;
     }
   }
 
-  void poll();
-  pollTimer = setInterval(poll, intervalMs);
+  connect();
 }

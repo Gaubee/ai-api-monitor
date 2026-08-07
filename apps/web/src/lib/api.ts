@@ -1,4 +1,6 @@
 // REST API client: typed fetch wrappers over the Hono backend.
+// 注意：实时状态通过 WS wall 投影获取（ws.svelte.ts）。此文件仅用于
+// 写操作（CRUD/probe/toggle）和首次加载兜底。投影推送后无需手动重拉。
 
 import type {
   ProbeTarget,
@@ -6,19 +8,12 @@ import type {
   Sample,
   AgentProvider,
   ProbeDetail,
+  TargetStatus,
 } from "@api-monitor/shared";
 
-const BASE = "/api";
+export type { TargetStatus };
 
-export interface TargetStatus {
-  target: ProbeTarget;
-  probed: boolean;
-  lastOk: boolean;
-  lastLatencyMs: number;
-  lastAtMs: number;
-  consecutiveFailures: number;
-  probeCount: number;
-}
+const BASE = "/api";
 
 async function json<T>(resPromise: Promise<Response>): Promise<T> {
   const res = await resPromise;

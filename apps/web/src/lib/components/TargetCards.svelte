@@ -19,7 +19,7 @@
 	import { Label } from "$lib/components/ui/label";
 	import { InputGroup, InputGroupInput, InputGroupButton } from "$lib/components/ui/input-group";
 	import StatusBar from "$lib/components/StatusBar.svelte";
-	import { statuses, latest, histories, setHistory } from "$lib/ws.svelte";
+	import { statuses, latest, histories } from "$lib/ws.svelte";
 	import { get } from "svelte/store";
 	import { api } from "$lib/api";
 	import { toast } from "../toast";
@@ -39,21 +39,7 @@
 		return chartPeriod === "inherit" ? globalPeriod : (chartPeriod as PeriodKey);
 	}
 
-	// ── per-card history: seed initial load ──
-	// Real-time appends are handled centrally in ws.svelte.ts (WS handler).
-	// Here we only fetch the initial history for each target on first render.
-	$effect(() => {
-		for (const s of $statuses) {
-			const id = s.target.id;
-			if (get(histories)[id]) continue;
-			setHistory(id, { samples: [], loaded: false });
-			api.history(id).then((data) => {
-				setHistory(id, { samples: data, loaded: true });
-			}).catch(() => {
-				setHistory(id, { samples: [], loaded: true });
-			});
-		}
-	});
+	// histories 现在由 wall 投影直接提供（Record<id, Sample[]>），无需手动 seed/load。
 
 	// ── probe ──
 	let probing = $state<Set<string>>(new Set());
@@ -61,11 +47,10 @@
 	/// probe-pulse animation. Keyed by targetId, value is the probe `at` ms.
 	let pulseAt = $state<Record<string, number>>({});
 
-	// Watch WS latest for new probe results → trigger pulse animation.
-	// History appending is handled centrally in ws.svelte.ts; here we only
-	// track the pulse trigger for visual feedback.
+	// Watch WS latest for new probe results → trigger pulse animation。
+	// latest 现在是 Record（从 wall 投影派生）。
 	latest.subscribe((latestMap) => {
-		for (const [id, result] of latestMap) {
+		for (const [id, result] of Object.entries(latestMap)) {
 			pulseAt = { ...pulseAt, [id]: result.at };
 			setTimeout(() => {
 				pulseAt = { ...pulseAt, [id]: 0 };
@@ -254,12 +239,10 @@
 
 				<!-- chart -->
 				<div class="flex-1 border-t border-border px-4 py-3">
-					{#if !$histories[s.target.id]?.loaded}
-						<p class="text-xs text-muted-foreground">Loading…</p>
-					{:else if ($histories[s.target.id]?.samples.length ?? 0) === 0}
+					{#if ($histories[s.target.id]?.length ?? 0) === 0}
 						<p class="py-3 text-center text-xs text-muted-foreground">No probes yet.</p>
 					{:else}
-						<StatusBar samples={$histories[s.target.id].samples} period={effectivePeriod(s.target.chartPeriod)} />
+						<StatusBar samples={$histories[s.target.id] ?? []} period={effectivePeriod(s.target.chartPeriod)} />
 						<p class="mt-1 text-right text-[10px] text-muted-foreground">
 							{s.target.chartPeriod === "inherit" ? "global " + globalPeriod : s.target.chartPeriod}
 						</p>

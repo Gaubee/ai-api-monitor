@@ -98,8 +98,7 @@ class Engine {
       const ok = res.ok;
       const respText = await res.text().catch(() => "");
       const reason = ok ? "" : `HTTP ${res.status}`;
-      const recorded = store.recordResult(id, ok, res.status, latencyMs, reason);
-      if (recorded) hub.broadcastProbe(recorded);
+      store.recordResult(id, ok, res.status, latencyMs, reason);
 
       const detail: ProbeDetail = {
         at: Date.now(),
@@ -114,6 +113,8 @@ class Engine {
         reason,
       };
       store.recordLastProbe(id, detail);
+      hub.pushWall();
+      hub.pushTray();
     } catch (err) {
       const latencyMs = Date.now() - startedAt;
       const reason =
@@ -122,8 +123,7 @@ class Engine {
           : err instanceof Error
             ? "connect_failed"
             : "transport error";
-      const recorded = store.recordResult(id, false, 0, latencyMs, reason);
-      if (recorded) hub.broadcastProbe(recorded);
+      store.recordResult(id, false, 0, latencyMs, reason);
 
       const detail: ProbeDetail = {
         at: Date.now(),
@@ -138,6 +138,8 @@ class Engine {
         reason,
       };
       store.recordLastProbe(id, detail);
+      hub.pushWall();
+      hub.pushTray();
     }
   }
 }

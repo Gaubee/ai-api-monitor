@@ -107,8 +107,8 @@ async function main() {
   // Key bindings.
   screen.key(["q", "C-c"], () => process.exit(0));
   screen.key(["n"], () => {
-    client.state.notifyEnabled = !client.state.notifyEnabled;
-    rerender();
+    // 上行 set-prefs：后端广播给所有端（Web/tray 同步）。
+    client.setNotifyEnabled(!client.state.notifyEnabled);
   });
   screen.key(["1", "2", "3", "4", "5", "6", "7"], (_ch, key) => {
     const idx = Number(key.name) - 1;

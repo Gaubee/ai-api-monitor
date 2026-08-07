@@ -7,7 +7,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
 import * as TOML from "@iarna/toml";
-import type { ProbeTarget } from "@api-monitor/shared";
+import type { ProbeTarget, AppPrefs } from "@api-monitor/shared";
 
 // Resolve config paths lazily so tests can set HOME before first call.
 // Prefer process.env.HOME (overridable) over os.homedir() (system-level).
@@ -35,22 +35,39 @@ interface StoredTarget {
   apiKey?: string;
 }
 
-interface StoredConfig {
-  targets?: StoredTarget[];
+interface StoredPrefs {
+  notifyEnabled?: boolean;
 }
 
-export function loadConfig(): StoredTarget[] {
+interface StoredConfig {
+  targets?: StoredTarget[];
+  prefs?: StoredPrefs;
+}
+
+export interface LoadedConfig {
+  targets: StoredTarget[];
+  prefs: AppPrefs;
+}
+
+const DEFAULT_PREFS: AppPrefs = { notifyEnabled: true };
+
+export function loadConfig(): LoadedConfig {
   try {
     const text = fs.readFileSync(getConfigFile(), "utf8");
     const parsed = TOML.parse(text) as StoredConfig;
-    if (!parsed.targets || !Array.isArray(parsed.targets)) return [];
-    return parsed.targets.filter((t) => t.id && t.source && t.providerName && t.model);
+    const targets = Array.isArray(parsed.targets)
+      ? parsed.targets.filter((t) => t.id && t.source && t.providerName && t.model)
+      : [];
+    const prefs: AppPrefs = {
+      notifyEnabled: parsed.prefs?.notifyEnabled ?? DEFAULT_PREFS.notifyEnabled,
+    };
+    return { targets, prefs };
   } catch {
-    return [];
+    return { targets: [], prefs: { ...DEFAULT_PREFS } };
   }
 }
 
-export function saveConfig(targets: readonly ProbeTarget[]): void {
+export function saveConfig(targets: readonly ProbeTarget[], prefs: AppPrefs): void {
   const dir = getConfigDir();
   fs.mkdirSync(dir, { recursive: true });
   const stored: StoredTarget[] = targets.map((t) => {
@@ -71,11 +88,11 @@ export function saveConfig(targets: readonly ProbeTarget[]): void {
     }
     return base;
   });
-  fs.writeFileSync(
-    path.join(dir, "config.toml"),
-    TOML.stringify({ targets: stored } as unknown as TOML.JsonMap),
-    "utf8",
-  );
+  const root: TOML.JsonMap = {
+    targets: stored as unknown as TOML.JsonMap[],
+    prefs: { notifyEnabled: prefs.notifyEnabled } as unknown as TOML.JsonMap,
+  };
+  fs.writeFileSync(path.join(dir, "config.toml"), TOML.stringify(root), "utf8");
 }
 
 export function clampInterval(sec: number): number {
