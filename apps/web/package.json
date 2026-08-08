@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@api-monitor/shared": "workspace:*",
-    "@lucide/svelte": "^1.28.0",
+    "@lucide/svelte": "^1.30.0",
     "bits-ui": "^2.18.1",
     "clsx": "^2.1.1",
     "mode-watcher": "^1.1.0",

@@ -153,11 +153,21 @@ class Store {
     let apiKey = input.apiKey ?? "";
     let standard = input.standard;
     if (input.source === "agent") {
-      const ap = this.agentProviders.find((p) => `${p.agentName}/${p.name}` === input.providerName);
+      // providerName 格式为 `agentName/name/baseUrl`（前端 combobox 消歧用）。
+      // 同名 provider（如 z.ai 国内/国际镜像）靠 baseUrl 区分。
+      const parts = input.providerName.split("/");
+      const baseUrlPart = parts.length >= 3 ? parts.slice(2).join("/") : undefined;
+      const ap = this.agentProviders.find(
+        (p) =>
+          `${p.agentName}/${p.name}` === parts.slice(0, 2).join("/") &&
+          (!baseUrlPart || p.baseUrl === baseUrlPart),
+      );
       baseUrl = ap?.baseUrl ?? baseUrl;
       apiKey = ap?.apiKey ?? apiKey;
       // 未显式指定 standard 时，从 agent provider 的 kind + agentId 推断。
       if (!standard && ap) standard = inferStandard(ap.kind, ap.agentId);
+      // providerName 归一化为友好格式 `agentName/name`（去掉 baseUrl 消歧后缀）。
+      if (ap) input.providerName = `${ap.agentName}/${ap.name}`;
     }
     // Use a unique id with timestamp to avoid clashing with auto-discovered targets.
     const id = `manual::${input.providerName}::${input.model}::${Date.now()}`;

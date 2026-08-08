@@ -22,7 +22,12 @@
 	import { Label } from "$lib/components/ui/label";
 	import { Badge } from "$lib/components/ui/badge";
 	import { InputGroup, InputGroupInput, InputGroupButton } from "$lib/components/ui/input-group";
+	import * as Command from "$lib/components/ui/command";
+	import * as Popover from "$lib/components/ui/popover";
+	import { cn, maskApiKey, hostFromUrl } from "$lib/utils";
 	import ChevronLeft from "@lucide/svelte/icons/chevron-left";
+	import ChevronsUpDown from "@lucide/svelte/icons/chevrons-up-down";
+	import Check from "@lucide/svelte/icons/check";
 	import {
 		STANDARD_LIST,
 		inferStandard,
@@ -72,48 +77,27 @@
 		formPopulated = true;
 	});
 
-	// ── provider dropdown options ──
-	// Cached in plain variables (not $derived) to avoid re-rendering the select
-	// when providerName changes. Rebuilt only when source changes.
-	type ProviderOption = { label: string; value: string; models: string[]; _key: string };
-	let providerOptions = $state<ProviderOption[]>([]);
+	// ── provider combobox：直接从 WS 投影派生，无需缓存（Command 自带模糊匹配）──
+	const providerList = $derived(agentProviders);
+	const selectedProvider = $derived(providerList.find((p) => providerValue(p) === providerName) ?? null);
+	let providerOpen = $state(false);
 
-	function rebuildProviderOptions() {
-		if (source === "agent") {
-			providerOptions = agentProviders.map((p, i) => ({
-				label: `${p.agentName} / ${p.name}`,
-				value: `${p.agentName}/${p.name}`,
-				models: p.models,
-				_key: `agent_${i}`,
-			}));
-		} else {
-			providerOptions = [];
-		}
+	/// provider 的唯一标识。同名 provider（如 z.ai 国内/国际镜像）用 baseUrl 消歧。
+	function providerValue(p: AgentProvider): string {
+		return `${p.agentName}/${p.name}/${p.baseUrl}`;
 	}
-
-	// Rebuild when source changes or when async providers arrive.
-	// Guard against re-running when providerName changes (which would
-	// reassign providerOptions and destroy the select DOM).
-	let lastBuildKey = "";
-	$effect(() => {
-		const key = `${source}:${agentProviders.length}`;
-		if (key !== lastBuildKey) {
-			lastBuildKey = key;
-			rebuildProviderOptions();
-		}
-	});
 
 	// Model suggestions: computed from providerName + loaded agent providers.
 	const availableModels = $derived.by(() => {
 		if (source !== "agent") return [];
-		const found = agentProviders.find((p) => `${p.agentName}/${p.name}` === providerName);
+		const found = agentProviders.find((p) => providerValue(p) === providerName);
 		return found?.models ?? [];
 	});
 
 	// 选 agent provider 时自动预填推断的 standard（kind + agentId 双重推断）。
 	$effect(() => {
 		if (source !== "agent") return;
-		const found = agentProviders.find((p) => `${p.agentName}/${p.name}` === providerName);
+		const found = agentProviders.find((p) => providerValue(p) === providerName);
 		if (found) standard = inferStandard(found.kind, found.agentId);
 	});
 
@@ -199,22 +183,74 @@
 		<div class="space-y-1.5">
 			<Label for="provider">Provider</Label>
 			{#if source === "agent" && !editId}
-				{#if providerOptions.length === 0}
-					<p class="rounded-lg border border-dashed border-border px-3 py-2 text-sm text-muted-foreground">
-						Loading agent providers…
-					</p>
-				{:else}
-					<select
-						id="provider"
-						class="h-8 w-full rounded-lg border border-input bg-background px-3 text-sm transition-[border-color,box-shadow] duration-200 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/20"
-						bind:value={providerName}
-					>
-						<option value="" disabled>Select a provider…</option>
-						{#each providerOptions as opt (opt._key)}
-							<option value={opt.value}>{opt.label}</option>
-						{/each}
-					</select>
-				{/if}
+				<Popover.Root bind:open={providerOpen}>
+					<Popover.Trigger class="w-full">
+						<Button
+							variant="outline"
+							class="h-auto w-full justify-between py-2 font-normal"
+							role="combobox"
+							aria-expanded={providerOpen}
+						>
+							{#if selectedProvider}
+								<span class="flex items-center gap-2 truncate">
+									<span class="truncate">{selectedProvider.agentName} / {selectedProvider.name}</span>
+									{#if selectedProvider.kind}
+										<Badge variant="secondary" class="shrink-0 text-[10px]">{selectedProvider.kind}</Badge>
+									{/if}
+								</span>
+							{:else}
+								<span class="text-muted-foreground">
+									{providerList.length === 0 ? "Loading agent providers…" : "Select a provider…"}
+								</span>
+							{/if}
+							<ChevronsUpDown class="size-4 shrink-0 opacity-50" />
+						</Button>
+					</Popover.Trigger>
+					<Popover.Content class="w-(--bits-anchor-width) p-0" align="start">
+						<Command.Root>
+							<Command.Input placeholder="Search provider, URL, or type…" />
+							<Command.List class="max-h-72">
+								<Command.Empty>
+									{providerList.length === 0 ? "Loading…" : "No provider found."}
+								</Command.Empty>
+								<Command.Group>
+									{#each providerList as p, i (`${p.agentId}/${p.name}/${i}`)}
+										{@const value = providerValue(p)}
+										<Command.Item
+											value={`${p.agentName} ${p.name} ${p.baseUrl} ${p.kind ?? ""}`}
+											onSelect={() => {
+												providerName = value;
+												providerOpen = false;
+											}}
+											class="flex flex-col items-stretch gap-0.5 py-2"
+										>
+											<div class="flex items-center justify-between gap-2">
+												<span class="flex items-center gap-1.5 text-sm font-medium">
+													<Check
+														class={cn("size-3.5", selectedProvider === p ? "opacity-100" : "opacity-0")}
+													/>
+													{p.agentName} / {p.name}
+												</span>
+												{#if p.kind}
+													<Badge variant="secondary" class="shrink-0 text-[10px]">{p.kind}</Badge>
+												{/if}
+											</div>
+											<div class="flex items-center gap-1.5 pl-5 text-xs text-muted-foreground">
+												<span class="truncate">{hostFromUrl(p.baseUrl)}</span>
+												{#if p.apiKey}
+													<span class="shrink-0 font-mono opacity-70">{maskApiKey(p.apiKey)}</span>
+												{/if}
+												{#if p.models.length > 0}
+													<span class="shrink-0 opacity-50">{p.models.length} models</span>
+												{/if}
+											</div>
+										</Command.Item>
+									{/each}
+								</Command.Group>
+							</Command.List>
+						</Command.Root>
+					</Popover.Content>
+				</Popover.Root>
 			{:else}
 				<Input id="provider" bind:value={providerName} placeholder="My-OpenAI" disabled={isReadOnly} />
 			{/if}
