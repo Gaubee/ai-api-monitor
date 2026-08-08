@@ -1,73 +1,35 @@
 /*
- * OpenCode adapter — reads ~/.config/opencode/opencode.json.
+ * OpenCode adapter — reads ~/.config/opencode/opencode.json + project-level.
  *
- * Schema: { provider: { <id>: { options: { baseURL, apiKey, headers }, models: { <id>: {} } } } }
+ * Schema: { provider: { <id>: { options: { baseURL, apiKey }, models: { <id>: {} }, kind?, npm? } } }
  * Also checks project-level opencode.json/opencode.jsonc.
+ * Refactored to declarative defineAdapter.
  */
 
-import * as path from "node:path";
-import * as os from "node:os";
-import type { AgentProvider } from "@api-monitor/shared";
-import { readJson, type AgentAdapter } from "./types.ts";
+import { defineAdapter, pick } from "./factory.ts";
 
-interface OpenCodeProvider {
-  npm?: string;
-  kind?: string;
-  options?: {
-    baseURL?: string;
-    apiKey?: string;
-    headers?: Record<string, string>;
-  };
-  models?: Record<string, { name?: string }>;
-}
-
-interface OpenCodeConfig {
-  provider?: Record<string, OpenCodeProvider>;
-  model?: string;
-}
-
-function fromConfig(cfg: OpenCodeConfig | null): AgentProvider[] {
-  if (!cfg?.provider) return [];
-  const providers: AgentProvider[] = [];
-  for (const [id, p] of Object.entries(cfg.provider)) {
-    const baseUrl = p.options?.baseURL;
-    if (!baseUrl) continue;
-    // Resolve {env:VAR} interpolation in apiKey.
-    let apiKey = p.options?.apiKey ?? "";
-    apiKey = apiKey.replace(/\{env:([^}]+)\}/g, (_, v) => process.env[v] ?? "");
-    const models = p.models ? Object.keys(p.models) : [];
-    providers.push({
-      agentId: "opencode",
-      agentName: "OpenCode",
-      name: id,
-      baseUrl,
-      apiKey,
-      kind: p.kind ?? p.npm,
-      models,
-    });
-  }
-  return providers;
-}
-
-export const opencodeAdapter: AgentAdapter = {
+export const opencodeAdapter = defineAdapter({
   id: "opencode",
   name: "OpenCode",
-  load(): AgentProvider[] {
-    const home = os.homedir();
-    // Global config.
-    const globalCfg = readJson<OpenCodeConfig>(
-      path.join(home, ".config", "opencode", "opencode.json"),
-    );
-    // Project-level config (cwd). Strip JSONC comments for parsing.
-    const projectPath = path.join(process.cwd(), "opencode.json");
-    let projectCfg: OpenCodeConfig | null = null;
-    try {
-      const raw = readJson<string>(projectPath);
-      if (raw) projectCfg = JSON.parse(raw);
-    } catch {
-      /* ignore */
-    }
-
-    return [...fromConfig(globalCfg), ...fromConfig(projectCfg)];
+  configPath: (home) => [
+    `${home}/.config/opencode/opencode.json`,
+    // 项目级配置（cwd）
+    `${process.cwd()}/opencode.json`,
+  ],
+  table: (cfg) => {
+    const provider = (cfg as { provider?: Record<string, unknown> })?.provider;
+    if (!provider) return null;
+    return Object.entries(provider) as [string, Record<string, unknown>][];
   },
-};
+  baseUrl: (e) => pick<string>(e, "options", "baseURL"),
+  apiKey: {
+    from: "entry",
+    pick: (e) => pick<string>(e, "options", "apiKey"),
+    interp: "brace", // {env:VAR} 插值
+  },
+  kind: (e) => pick<string>(e, "kind") ?? pick<string>(e, "npm"),
+  models: (e) => {
+    const models = (e as { models?: Record<string, unknown> }).models;
+    return models ? Object.keys(models) : [];
+  },
+});

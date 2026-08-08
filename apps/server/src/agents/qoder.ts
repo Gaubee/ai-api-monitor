@@ -34,11 +34,13 @@ export const qoderAdapter: AgentAdapter = {
     const modelsFile = readJson<QoderModel[]>(path.join(home, ".qoder", ".auth", "models"));
 
     const baseUrl = cfg?.region_config?.preferredInferenceNode?.endpoint;
-    if (!baseUrl && !modelsFile) return [];
+    // modelsFile 可能是数组或对象（不同 Qoder 版本格式不同），做类型防护
+    const models: QoderModel[] = Array.isArray(modelsFile) ? modelsFile : [];
+    if (!baseUrl && models.length === 0) return [];
 
     // If we have a base endpoint, return one provider with all models.
     if (baseUrl) {
-      const models = (modelsFile ?? []).map((m) => m.key).filter((k): k is string => !!k);
+      const modelKeys = models.map((m) => m.key).filter((k): k is string => !!k);
       return [
         {
           agentId: "qoder",
@@ -46,15 +48,15 @@ export const qoderAdapter: AgentAdapter = {
           name: "qoder",
           baseUrl,
           apiKey: "", // Keys in secure storage, not readable from files
-          models,
+          models: modelKeys,
         },
       ];
     }
 
     // Fall back: group models by their `url` field (BYO-key models).
-    if (modelsFile) {
+    if (models.length > 0) {
       const byUrl = new Map<string, string[]>();
-      for (const m of modelsFile) {
+      for (const m of models) {
         if (!m.url || !m.key) continue;
         const arr = byUrl.get(m.url) ?? [];
         arr.push(m.key);

@@ -3,50 +3,35 @@
  *
  * Schema: { providers: { <id>: { baseUrl, api, apiKey, models: [{id}] } } }
  * Note: Pi uses `baseUrl` (lowercase 'rl'), not `baseURL`.
+ * apiKey supports $ENV and !cmd syntax — we resolve env, skip cmd.
+ * Refactored to declarative defineAdapter.
  */
 
-import * as path from "node:path";
-import * as os from "node:os";
-import type { AgentProvider } from "@api-monitor/shared";
-import { readJson, type AgentAdapter } from "./types.ts";
+import { defineAdapter } from "./factory.ts";
 
-interface PiModel {
-  id: string;
-  name?: string;
-}
-interface PiProvider {
-  baseUrl?: string;
-  api?: string;
-  apiKey?: string;
-  models?: PiModel[];
-}
-interface PiConfig {
-  providers?: Record<string, PiProvider>;
-}
-
-export const piAdapter: AgentAdapter = {
+export const piAdapter = defineAdapter({
   id: "pi",
   name: "Pi",
-  load(): AgentProvider[] {
-    const cfg = readJson<PiConfig>(path.join(os.homedir(), ".pi", "agent", "models.json"));
-    if (!cfg?.providers) return [];
-    const providers: AgentProvider[] = [];
-    for (const [id, p] of Object.entries(cfg.providers)) {
-      if (!p.baseUrl) continue;
-      // Pi apiKey supports $ENV and !cmd syntax — resolve env, skip cmd.
-      let apiKey = p.apiKey ?? "";
-      if (apiKey.startsWith("$")) apiKey = process.env[apiKey.slice(1)] ?? "";
-      const models = (p.models ?? []).map((m) => m.id);
-      providers.push({
-        agentId: "pi",
-        agentName: "Pi",
-        name: id,
-        baseUrl: p.baseUrl,
-        apiKey,
-        kind: p.api,
-        models,
-      });
-    }
-    return providers;
+  configPath: (home) => `${home}/.pi/agent/models.json`,
+  table: (cfg) => {
+    const providers = (cfg as { providers?: Record<string, unknown> })?.providers;
+    if (!providers) return null;
+    return Object.entries(providers) as [string, Record<string, unknown>][];
   },
-};
+  baseUrl: (e) => (e as { baseUrl?: string }).baseUrl,
+  // Pi apiKey 支持 $ENV 和 !cmd —— interp dollar 解析 $ENV，!cmd 会被当普通字符串返回空
+  apiKey: {
+    from: "entry",
+    pick: (e) => {
+      const raw = (e as { apiKey?: string }).apiKey ?? "";
+      // !cmd 语法无法在探测场景执行，跳过
+      return raw.startsWith("!") ? "" : raw;
+    },
+    interp: "dollar",
+  },
+  kind: (e) => (e as { api?: string }).api,
+  models: (e) => {
+    const models = (e as { models?: { id: string }[] }).models;
+    return models ? models.map((m) => m.id) : [];
+  },
+});

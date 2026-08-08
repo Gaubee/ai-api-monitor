@@ -4,6 +4,7 @@
  */
 
 import * as fs from "node:fs";
+import * as TOML from "@iarna/toml";
 import type { AgentProvider } from "@api-monitor/shared";
 
 export interface AgentAdapter {
@@ -21,6 +22,16 @@ export function readJson<T>(filePath: string): T | null {
   try {
     const text = fs.readFileSync(filePath, "utf8");
     return JSON.parse(text) as T;
+  } catch {
+    return null;
+  }
+}
+
+/// Read a TOML file safely; returns null on any error. 与 readJson 对称。
+export function readToml<T>(filePath: string): T | null {
+  try {
+    const text = fs.readFileSync(filePath, "utf8");
+    return TOML.parse(text) as unknown as T;
   } catch {
     return null;
   }
