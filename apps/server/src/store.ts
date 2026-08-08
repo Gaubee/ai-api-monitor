@@ -17,7 +17,7 @@ import type {
   AppPrefs,
   TargetStatus,
 } from "@api-monitor/shared";
-import { MAX_SAMPLES } from "@api-monitor/shared";
+import { MAX_SAMPLES, inferStandard, DEFAULT_STANDARD } from "@api-monitor/shared";
 import { loadConfig, saveConfig, clampInterval } from "./config.ts";
 import { loadAllAgentProviders } from "./agents/index.ts";
 import { hub } from "./ws.ts";
@@ -61,6 +61,7 @@ class Store {
     // 2. Auto-discover agent targets (memory only, not persisted).
     for (const ap of this.agentProviders) {
       const models = ap.models.length > 0 ? ap.models : ["default"];
+      const standard = inferStandard(ap.kind, ap.agentId);
       for (const model of models) {
         const targetId = `${ap.agentId}::${ap.name}::${model}`;
         if (this.states.has(targetId)) continue;
@@ -73,6 +74,7 @@ class Store {
             baseUrl: ap.baseUrl,
             apiKey: ap.apiKey,
             model,
+            standard,
             onSuccessSec: 300,
             onFailSec: 30,
             enabled: false,
@@ -94,6 +96,7 @@ class Store {
       baseUrl: s.baseUrl ?? "",
       apiKey: s.apiKey ?? "",
       model: s.model,
+      standard: (s.standard as ProbeTarget["standard"]) ?? DEFAULT_STANDARD,
       onSuccessSec: clampInterval(s.onSuccessSec ?? 300),
       onFailSec: clampInterval(s.onFailSec ?? 30),
       enabled: s.enabled ?? true,
@@ -148,10 +151,13 @@ class Store {
     // are resolved from the live agent provider at create time.
     let baseUrl = input.baseUrl ?? "";
     let apiKey = input.apiKey ?? "";
+    let standard = input.standard;
     if (input.source === "agent") {
       const ap = this.agentProviders.find((p) => `${p.agentName}/${p.name}` === input.providerName);
       baseUrl = ap?.baseUrl ?? baseUrl;
       apiKey = ap?.apiKey ?? apiKey;
+      // 未显式指定 standard 时，从 agent provider 的 kind + agentId 推断。
+      if (!standard && ap) standard = inferStandard(ap.kind, ap.agentId);
     }
     // Use a unique id with timestamp to avoid clashing with auto-discovered targets.
     const id = `manual::${input.providerName}::${input.model}::${Date.now()}`;
@@ -162,6 +168,7 @@ class Store {
       baseUrl,
       apiKey,
       model: input.model,
+      standard: standard ?? DEFAULT_STANDARD,
       onSuccessSec: clampInterval(input.onSuccessSec),
       onFailSec: clampInterval(input.onFailSec),
       enabled: input.enabled,
@@ -184,6 +191,7 @@ class Store {
       t.apiKey = input.apiKey ?? "";
     }
     t.model = input.model;
+    if (input.standard) t.standard = input.standard;
     t.onSuccessSec = clampInterval(input.onSuccessSec);
     t.onFailSec = clampInterval(input.onFailSec);
     t.enabled = input.enabled;

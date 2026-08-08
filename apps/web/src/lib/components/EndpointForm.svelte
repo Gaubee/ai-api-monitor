@@ -23,7 +23,13 @@
 	import { Badge } from "$lib/components/ui/badge";
 	import { InputGroup, InputGroupInput, InputGroupButton } from "$lib/components/ui/input-group";
 	import ChevronLeft from "@lucide/svelte/icons/chevron-left";
-	import type { ProbeTargetInput, AgentProvider } from "@api-monitor/shared";
+	import {
+		STANDARD_LIST,
+		inferStandard,
+		type ProbeTargetInput,
+		type AgentProvider,
+		type Standard,
+	} from "@api-monitor/shared";
 
 	let { editId = undefined }: { editId?: string } = $props();
 
@@ -37,6 +43,7 @@
 	let baseUrl = $state("https://api.openai.com/v1");
 	let apiKey = $state("");
 	let model = $state("");
+	let standard = $state<Standard>("openai-responses");
 	let onSuccessVal = $state(5);
 	let onSuccessUnit = $state<"sec" | "min">("min");
 	let onFailVal = $state(30);
@@ -56,6 +63,7 @@
 		baseUrl = editing.baseUrl;
 		apiKey = editing.apiKey;
 		model = editing.model;
+		standard = editing.standard;
 		const ok = fromSeconds(editing.onSuccessSec);
 		onSuccessVal = ok.val; onSuccessUnit = ok.unit;
 		const fail = fromSeconds(editing.onFailSec);
@@ -102,6 +110,13 @@
 		return found?.models ?? [];
 	});
 
+	// 选 agent provider 时自动预填推断的 standard（kind + agentId 双重推断）。
+	$effect(() => {
+		if (source !== "agent") return;
+		const found = agentProviders.find((p) => `${p.agentName}/${p.name}` === providerName);
+		if (found) standard = inferStandard(found.kind, found.agentId);
+	});
+
 	// ── helpers ──
 	function toSeconds(val: number, unit: "sec" | "min"): number {
 		return unit === "min" ? val * 60 : val;
@@ -117,6 +132,7 @@
 		baseUrl: baseUrl.trim(),
 		apiKey: apiKey.trim(),
 		model: model.trim(),
+		standard,
 		onSuccessSec: Math.max(5, Math.min(3600, toSeconds(onSuccessVal, onSuccessUnit))),
 		onFailSec: Math.max(5, Math.min(3600, toSeconds(onFailVal, onFailUnit))),
 		enabled: editing?.enabled ?? true,
@@ -266,6 +282,26 @@
 					</InputGroup>
 				</div>
 			</div>
+		</div>
+
+		<!-- ── Standard (协议标准) ── -->
+		<div class="space-y-2 border-t border-border/60 pt-4">
+			<Label>API Standard</Label>
+			<div class="flex flex-wrap gap-1">
+				{#each STANDARD_LIST as s (s.value)}
+					<Button
+						size="sm"
+						class="h-7 px-2.5 text-xs"
+						variant={standard === s.value ? "default" : "outline"}
+						onclick={() => (standard = s.value)}
+					>
+						{s.label}
+					</Button>
+				{/each}
+			</div>
+			<p class="text-xs text-muted-foreground">
+				Determines the probe endpoint, request shape, and auth scheme. Agent providers auto-infer this from their config; override if needed.
+			</p>
 		</div>
 
 		<!-- ── Chart window ── -->

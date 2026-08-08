@@ -6,9 +6,9 @@
 //                  or paused=true (suspended, still shown on wall).
 
 import {
-  buildRequestBody,
-  responsesUrl,
-  authHeader,
+  STANDARDS,
+  resolveStandard,
+  geminiProbeUrl,
   PROBE_HEADERS,
   PROBE_TIMEOUT_MS,
   type ProbeTarget,
@@ -83,9 +83,12 @@ class Engine {
     const state = store.get(id);
     if (!state) return;
     const t = state.target;
-    const url = responsesUrl(t.baseUrl);
-    const headers = { ...PROBE_HEADERS, ...authHeader(t.apiKey) };
-    const body = buildRequestBody(t.model);
+    const std = STANDARDS[resolveStandard(t.standard)];
+    // Gemini 把 model 嵌入 URL path（/models/{model}:generateContent），与其它协议不同。
+    const url =
+      std.id === "gemini" ? geminiProbeUrl(t.baseUrl, t.model) : std.requestUrl(t.baseUrl);
+    const headers = { ...PROBE_HEADERS, ...std.authHeaders(t.apiKey) };
+    const body = std.buildRequest(t.model);
     const startedAt = Date.now();
     try {
       const res = await fetch(url, {
@@ -95,9 +98,10 @@ class Engine {
         signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
       });
       const latencyMs = Date.now() - startedAt;
-      const ok = res.ok;
       const respText = await res.text().catch(() => "");
-      const reason = ok ? "" : `HTTP ${res.status}`;
+      // 成功必须正向证明：HTTP 2xx 不够，body 必须含协议成功标志。
+      // 防止代理网关把上游错误包装成 HTTP 200（如 z.ai 的 {success:false,code:500}）。
+      const { ok, reason } = std.interpretResponse({ status: res.status, body: respText });
       store.recordResult(id, ok, res.status, latencyMs, reason);
 
       const detail: ProbeDetail = {

@@ -2,6 +2,7 @@
 // schemas produce the inferred TS types both ends consume.
 
 import { z } from "zod/v4";
+import { STANDARD_VALUES } from "./standards.ts";
 
 /// A probe target = "probe provider X's model Y". One provider can have
 /// multiple targets (different models). `source` distinguishes auto-discovered
@@ -13,6 +14,8 @@ export const ProbeTargetSchema = z.object({
   baseUrl: z.string(),
   apiKey: z.string(),
   model: z.string(),
+  /// 探测协议标准（决定 URL/请求体/鉴权头）。agent 发现时由 kind 推断。
+  standard: z.enum(STANDARD_VALUES).default("openai-responses"),
   onSuccessSec: z.number().int().min(5).max(3600).default(300),
   onFailSec: z.number().int().min(5).max(3600).default(30),
   /// Whether the target appears on the wall panel. disabled = hidden from wall.
@@ -31,6 +34,8 @@ export const ProbeTargetInputSchema = z.object({
   baseUrl: z.string().optional(),
   apiKey: z.string().optional(),
   model: z.string(),
+  /// 协议标准（可选，缺失时后端按 kind/agentId 推断）。
+  standard: z.enum(STANDARD_VALUES).optional(),
   onSuccessSec: z.number().int().min(5).max(3600).default(300),
   onFailSec: z.number().int().min(5).max(3600).default(30),
   enabled: z.boolean().default(true),

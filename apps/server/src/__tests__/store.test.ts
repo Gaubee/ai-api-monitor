@@ -65,6 +65,17 @@ describe("Store: create() persistence", () => {
     expect(stored[0].apiKey).toBe("sk-test");
   });
 
+  it("create() persists standard field", () => {
+    const target = store.create(makeManualInput({ standard: "anthropic" }));
+    expect(target.standard).toBe("anthropic");
+    expect(readConfigTargets()[0].standard).toBe("anthropic");
+  });
+
+  it("create() defaults standard to openai-responses when unspecified", () => {
+    const target = store.create(makeManualInput({ standard: undefined }));
+    expect(target.standard).toBe("openai-responses");
+  });
+
   it("create() with agent source persists as manual", () => {
     const target = store.create(
       makeManualInput({
@@ -91,6 +102,7 @@ describe("Store: reload() from config.toml", () => {
             source: "manual",
             providerName: "pre",
             model: "model",
+            standard: "anthropic",
             onSuccessSec: 60,
             onFailSec: 15,
             enabled: true,
@@ -106,6 +118,34 @@ describe("Store: reload() from config.toml", () => {
     const manual = store.list().filter((t: ProbeTarget) => t.source === "manual");
     expect(manual).toHaveLength(1);
     expect(manual[0].providerName).toBe("pre");
+    expect(manual[0].standard).toBe("anthropic");
+  });
+
+  it("legacy config without standard defaults to openai-responses", () => {
+    fs.mkdirSync(CONFIG_DIR, { recursive: true });
+    fs.writeFileSync(
+      CONFIG_FILE,
+      TOML.stringify({
+        targets: [
+          {
+            id: "manual::legacy",
+            source: "manual",
+            providerName: "legacy",
+            model: "m",
+            onSuccessSec: 60,
+            onFailSec: 15,
+            enabled: true,
+            chartPeriod: "inherit",
+            baseUrl: "https://legacy.example.com",
+            apiKey: "sk-x",
+          },
+        ],
+      } as never),
+      "utf8",
+    );
+    store.reload();
+    const t = store.list().find((x: ProbeTarget) => x.id === "manual::legacy");
+    expect(t?.standard).toBe("openai-responses");
   });
 
   it("skips non-manual entries in config.toml", () => {

@@ -26,6 +26,7 @@ interface StoredTarget {
   source: "manual" | "agent" | "codex"; // codex = legacy, migrated to agent
   providerName: string;
   model: string;
+  standard?: string; // 协议标准（openai-responses/openai-chat/anthropic/gemini）
   onSuccessSec: number;
   onFailSec: number;
   enabled: boolean;
@@ -76,6 +77,7 @@ export function saveConfig(targets: readonly ProbeTarget[], prefs: AppPrefs): vo
       source: t.source,
       providerName: t.providerName,
       model: t.model,
+      standard: t.standard,
       onSuccessSec: t.onSuccessSec,
       onFailSec: t.onFailSec,
       enabled: t.enabled,
