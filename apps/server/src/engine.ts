@@ -16,9 +16,13 @@ import {
 } from "@api-monitor/shared";
 import { store } from "./store.ts";
 import { hub } from "./ws.ts";
+import { maybeFireWebhook } from "./webhook.ts";
 
 class Engine {
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
+  /// SDK 注入引用计数：begin +1（stop 定时器），end -1（归零时 start）。
+  /// 支持并行注入——每个 begin 都 stop（幂等），最后一个 end 才 resume。
+  private injectPauseCount = new Map<string, number>();
 
   /// A target should be probed only when enabled AND not paused.
   private shouldRun(t: ProbeTarget): boolean {
@@ -27,6 +31,8 @@ class Engine {
 
   /// Start the self-scheduling probe loop for one target.
   start(target: ProbeTarget): void {
+    // 注入进行中（引用计数 > 0）时不恢复定时器，等注入结束。
+    if ((this.injectPauseCount.get(target.id) ?? 0) > 0) return;
     this.stop(target.id);
     if (!this.shouldRun(target)) return;
     // Fire immediately, then schedule the next based on result.
@@ -38,6 +44,25 @@ class Engine {
     if (timer !== undefined) {
       clearTimeout(timer);
       this.timers.delete(id);
+    }
+  }
+
+  /// SDK 注入开始：暂停内部定时器（引用计数 +1）。
+  pauseForInject(id: string): void {
+    const count = (this.injectPauseCount.get(id) ?? 0) + 1;
+    this.injectPauseCount.set(id, count);
+    this.stop(id);
+  }
+
+  /// SDK 注入结束：恢复内部定时器（引用计数 -1，归零时 start）。
+  resumeFromInject(id: string): void {
+    const count = (this.injectPauseCount.get(id) ?? 0) - 1;
+    if (count <= 0) {
+      this.injectPauseCount.delete(id);
+      const state = store.get(id);
+      if (state) this.start(state.target);
+    } else {
+      this.injectPauseCount.set(id, count);
     }
   }
 
@@ -82,6 +107,7 @@ class Engine {
   async probe(id: string): Promise<void> {
     const state = store.get(id);
     if (!state) return;
+    const prevOk = state.probed ? state.lastOk : state.lastOk; // transition 检测基准
     const t = state.target;
     const std = STANDARDS[resolveStandard(t.standard)];
     // Gemini 把 model 嵌入 URL path（/models/{model}:generateContent），与其它协议不同。
@@ -119,6 +145,7 @@ class Engine {
       store.recordLastProbe(id, detail);
       hub.pushWall();
       hub.pushTray();
+      void maybeFireWebhook(id, prevOk, ok, store.prefs);
     } catch (err) {
       const latencyMs = Date.now() - startedAt;
       const reason =
@@ -144,6 +171,7 @@ class Engine {
       store.recordLastProbe(id, detail);
       hub.pushWall();
       hub.pushTray();
+      void maybeFireWebhook(id, prevOk, false, store.prefs);
     }
   }
 }

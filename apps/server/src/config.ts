@@ -36,8 +36,16 @@ interface StoredTarget {
   apiKey?: string;
 }
 
+interface StoredWebhook {
+  enabled?: boolean;
+  url?: string;
+  onFailure?: boolean;
+  onRecovery?: boolean;
+}
+
 interface StoredPrefs {
   notifyEnabled?: boolean;
+  webhook?: StoredWebhook;
 }
 
 interface StoredConfig {
@@ -50,7 +58,10 @@ export interface LoadedConfig {
   prefs: AppPrefs;
 }
 
-const DEFAULT_PREFS: AppPrefs = { notifyEnabled: true };
+const DEFAULT_PREFS: AppPrefs = {
+  notifyEnabled: true,
+  webhook: { enabled: false, url: "", onFailure: true, onRecovery: false },
+};
 
 export function loadConfig(): LoadedConfig {
   try {
@@ -59,8 +70,15 @@ export function loadConfig(): LoadedConfig {
     const targets = Array.isArray(parsed.targets)
       ? parsed.targets.filter((t) => t.id && t.source && t.providerName && t.model)
       : [];
+    const wh = parsed.prefs?.webhook;
     const prefs: AppPrefs = {
       notifyEnabled: parsed.prefs?.notifyEnabled ?? DEFAULT_PREFS.notifyEnabled,
+      webhook: {
+        enabled: wh?.enabled ?? false,
+        url: wh?.url ?? "",
+        onFailure: wh?.onFailure ?? true,
+        onRecovery: wh?.onRecovery ?? false,
+      },
     };
     return { targets, prefs };
   } catch {
@@ -92,7 +110,10 @@ export function saveConfig(targets: readonly ProbeTarget[], prefs: AppPrefs): vo
   });
   const root: TOML.JsonMap = {
     targets: stored as unknown as TOML.JsonMap[],
-    prefs: { notifyEnabled: prefs.notifyEnabled } as unknown as TOML.JsonMap,
+    prefs: {
+      notifyEnabled: prefs.notifyEnabled,
+      webhook: prefs.webhook as unknown as TOML.JsonMap,
+    } as unknown as TOML.JsonMap,
   };
   fs.writeFileSync(path.join(dir, "config.toml"), TOML.stringify(root), "utf8");
 }

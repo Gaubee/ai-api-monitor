@@ -12,10 +12,29 @@ import { ProbeTargetSchema, AgentProviderSchema, SampleSchema } from "./types.ts
 
 // ── 公共数据结构 ──
 
+/// Webhook 回调配置（探测状态 transition 时 POST 外部 URL）。
+export const WebhookPrefsSchema = z.object({
+  enabled: z.boolean().default(false),
+  /// 回调 URL（POST targetId/event/at/ok/latencyMs JSON body）。
+  url: z.string().default(""),
+  /// ok→down 时触发。
+  onFailure: z.boolean().default(true),
+  /// down→ok 时触发。
+  onRecovery: z.boolean().default(false),
+});
+export type WebhookPrefs = z.infer<typeof WebhookPrefsSchema>;
+
 /// 全局应用偏好（后端权威，持久化到 config 顶层）。
 export const AppPrefsSchema = z.object({
   /// 通知开关（声音/toast），多端实时同步。默认 true。
   notifyEnabled: z.boolean().default(true),
+  /// Webhook 回调配置。SDK 也可通过 set-prefs 配置（比 webhook 更高效的是 SDK 进程内事件订阅）。
+  webhook: WebhookPrefsSchema.default({
+    enabled: false,
+    url: "",
+    onFailure: true,
+    onRecovery: false,
+  }),
 });
 export type AppPrefs = z.infer<typeof AppPrefsSchema>;
 
@@ -93,8 +112,50 @@ export const SetPrefsMsgSchema = z.object({
   prefs: AppPrefsSchema.partial(),
 });
 
+// ── SDK 流式注入消息（begin → chunk* → end）──
+
+/// 注入会话的请求部分（复用于 HTTP /api/ingest 和 WS inject-begin）。
+export const InjectRequestSchema = z.object({
+  url: z.string(),
+  method: z.string().default("POST"),
+  headers: z.record(z.string(), z.string()).default({}),
+  body: z.string().default(""),
+  /// request 发起时间（SDK 本地 Date.now()）。
+  startedAt: z.number().int(),
+});
+export type InjectRequest = z.infer<typeof InjectRequestSchema>;
+
+/// inject-begin：申请注入，暂停内部定时器（引用计数 +1）。
+export const InjectBeginMsgSchema = z.object({
+  type: z.literal("inject-begin"),
+  targetId: z.string(),
+  request: InjectRequestSchema,
+});
+
+/// inject-chunk：流式响应片段（SSE text）。首个 data event 时间戳由 server 解析。
+export const InjectChunkMsgSchema = z.object({
+  type: z.literal("inject-chunk"),
+  targetId: z.string(),
+  chunk: z.string(),
+});
+
+/// inject-end：注入完成，恢复定时器（计数归零时），记录结果。
+export const InjectEndMsgSchema = z.object({
+  type: z.literal("inject-end"),
+  targetId: z.string(),
+  /// HTTP 状态码（网络层失败给 0）。
+  status: z.number().int().default(0),
+  /// 最终判定成功/失败。
+  ok: z.boolean(),
+  /// 失败原因（成功给空串）。
+  reason: z.string().default(""),
+});
+
 export const ClientMsgSchema = z.discriminatedUnion("type", [
   SubscribeMsgSchema,
   SetPrefsMsgSchema,
+  InjectBeginMsgSchema,
+  InjectChunkMsgSchema,
+  InjectEndMsgSchema,
 ]);
 export type ClientMsg = z.infer<typeof ClientMsgSchema>;

@@ -20,7 +20,10 @@ import type {
 export const statuses: Writable<TargetStatus[]> = writable([]);
 export const histories: Writable<Record<string, Sample[]>> = writable({});
 export const agentProviders: Writable<AgentProvider[]> = writable([]);
-export const prefs: Writable<AppPrefs> = writable({ notifyEnabled: true });
+export const prefs: Writable<AppPrefs> = writable({
+  notifyEnabled: true,
+  webhook: { enabled: false, url: "", onFailure: true, onRecovery: false },
+});
 export const connected: Writable<boolean> = writable(false);
 
 // notifyEnabled 从投影 prefs 派生（单一真相源：后端权威）。

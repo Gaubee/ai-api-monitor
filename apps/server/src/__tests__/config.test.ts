@@ -151,3 +151,44 @@ describe("config save/load round-trip", () => {
     expect(loaded[0].id).toBe("only");
   });
 });
+
+// ── webhook prefs 往返测试 ──
+
+describe("webhook prefs round-trip", () => {
+  it("saves and loads webhook config", () => {
+    saveConfig([], {
+      notifyEnabled: false,
+      webhook: {
+        enabled: true,
+        url: "https://hook.example.com/cb",
+        onFailure: false,
+        onRecovery: true,
+      },
+    });
+    const loaded = loadConfig();
+    expect(loaded.prefs.webhook.enabled).toBe(true);
+    expect(loaded.prefs.webhook.url).toBe("https://hook.example.com/cb");
+    expect(loaded.prefs.webhook.onFailure).toBe(false);
+    expect(loaded.prefs.webhook.onRecovery).toBe(true);
+    expect(loaded.prefs.notifyEnabled).toBe(false);
+  });
+
+  it("defaults webhook when prefs section missing", () => {
+    fs.mkdirSync(CONFIG_DIR, { recursive: true });
+    fs.writeFileSync(
+      CONFIG_FILE,
+      TOML.stringify({ prefs: { notifyEnabled: true } } as never),
+      "utf8",
+    );
+    const loaded = loadConfig();
+    expect(loaded.prefs.webhook.enabled).toBe(false);
+    expect(loaded.prefs.webhook.url).toBe("");
+    expect(loaded.prefs.webhook.onFailure).toBe(true);
+  });
+
+  it("defaults webhook when config file missing", () => {
+    fs.rmSync(CONFIG_DIR, { recursive: true, force: true });
+    const loaded = loadConfig();
+    expect(loaded.prefs.webhook.enabled).toBe(false);
+  });
+});
