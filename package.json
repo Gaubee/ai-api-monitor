@@ -1,7 +1,7 @@
 {
   "name": "ai-api-monitor",
-  "version": "1.0.0",
-  "description": "Uptime/latency monitor for OpenAI-compatible endpoints. Auto-discovers providers from AI coding agents (Codex, Claude Code, ZCode, etc.). Web UI + TUI + system tray.",
+  "version": "2.0.0",
+  "description": "Uptime/latency monitor for AI API endpoints. Supports 4 protocol standards (OpenAI Responses/Chat, Anthropic, Gemini) with correct response detection. Auto-discovers providers from 24 AI coding agents.",
   "keywords": [
     "agent",
     "api",
