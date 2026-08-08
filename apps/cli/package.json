@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
+    "test": "vp test",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

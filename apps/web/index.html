@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>API Monitor</title>
     <script>
+      document.title = `API Monitor [${location.host}]`;
+    </script>
+    <script>
       window.addEventListener("error", function (e) {
         document.body.innerHTML =
           '<pre style="color:red;padding:20px">RUNTIME ERROR:\n' +

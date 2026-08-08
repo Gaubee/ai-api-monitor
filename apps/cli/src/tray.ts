@@ -122,9 +122,8 @@ function statusMenu(status: TrayStatus) {
 
 /// Create the system tray. Returns the handle + a setter to update status.
 export async function createStatusTray(
-  webUrl: string,
-  onOpenWeb?: () => void,
-  onQuit?: () => void,
+  onOpenWeb: () => void,
+  onQuit: () => void,
 ): Promise<{
   setStatus: (status: TrayStatus) => Promise<void>;
   destroy: () => Promise<void>;
@@ -150,8 +149,8 @@ export async function createStatusTray(
   );
 
   tray.onMenuClick(({ itemId }) => {
-    if (itemId === 1 && onOpenWeb) onOpenWeb();
-    if (itemId === 99 && onQuit) onQuit();
+    if (itemId === 1) onOpenWeb();
+    if (itemId === 99) onQuit();
   });
 
   async function setStatus(status: TrayStatus): Promise<void> {
