@@ -121,11 +121,6 @@ export function renderDashboard(
   const conn = state.connected ? `{green-fg}● live{/}` : `{yellow-fg}● reconnecting…{/}`;
   const notifyTag = state.notifyEnabled ? `{green-fg}🔔{/}` : `{gray-fg}🔔off{/}`;
   const webUrl = process.env.WEB_URL ? `  {gray-fg}web: ${process.env.WEB_URL}{/}` : "";
-  // portless 在用时，附本地端口 URL 作为辅助（需求：本地端口始终独立可用）。
-  const localWebUrl =
-    process.env.LOCAL_WEB_URL && process.env.LOCAL_WEB_URL !== process.env.WEB_URL
-      ? `  {gray-fg}port: ${process.env.LOCAL_WEB_URL}{/}`
-      : "";
   // Transition message: show for 10 seconds after recovery or failure.
   let transitionMsg = "";
   if (state.lastTransition && Date.now() - state.lastTransition.at < 10_000) {
@@ -136,7 +131,7 @@ export function renderDashboard(
     }
   }
   header.setContent(
-    ` {bold}API Monitor{/}   ${okCount}/${enabled.length} ok   ${conn}   ${notifyTag}${webUrl}${localWebUrl}${transitionMsg}`,
+    ` {bold}API Monitor{/}   ${okCount}/${enabled.length} ok   ${conn}   ${notifyTag}${webUrl}${transitionMsg}`,
   );
 
   // Each enabled target becomes multiple list lines (card).

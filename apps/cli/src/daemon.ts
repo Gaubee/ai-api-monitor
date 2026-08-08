@@ -21,12 +21,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
 import * as net from "node:net";
-import {
-  isPortlessInstalled,
-  getPortlessStatus,
-  registerPortlessAlias,
-  removePortlessAlias,
-} from "./portless.ts";
+import { openOrFocusWeb } from "./open-or-focus-web.ts";
 
 // ── Paths ──
 
@@ -84,15 +79,6 @@ export const VITE_BIN = IS_MONOREPO
   ? path.join(ROOT, "node_modules", ".bin", "vp") // Vite+ binary (replaces vite)
   : ""; // published mode: no vite, serve static
 
-// ── Portless detection ──
-// 检测与交互启动逻辑抽离至 ./portless.ts（前台交互必须在 CLI 进程完成，
-// daemon 是 detached 无 TTY 进程，无法交互）。此处仅保留运行时探测。
-
-/// portless 代理当前是否就绪（daemon 内调用，此时前台 CLI 已确保其启动）。
-function detectPortless(): boolean {
-  return isPortlessInstalled() && getPortlessStatus().running;
-}
-
 // ── Daemon state ──
 
 export interface DaemonState {
@@ -100,11 +86,9 @@ export interface DaemonState {
   serverPort: number;
   webPort: number;
   startedAt: number;
-  /// 本地端口 URL —— 始终独立可用（portless 是扩展能力，不可取代本地访问）。
+  /// 本地端口 URL —— 内部通信与用户访问统一走这里。
   serverUrl: string;
   webUrl: string;
-  /// portless 稳定 .localhost URL（对外唯一入口 web）。portless 在用时存在，否则 null。
-  portlessUrl: string | null;
 }
 
 export function readDaemonState(): DaemonState | null {
@@ -129,7 +113,6 @@ export function readDaemonState(): DaemonState | null {
       startedAt: raw.startedAt,
       serverUrl: raw.serverUrl,
       webUrl: raw.webUrl,
-      portlessUrl: raw.portlessUrl ?? null,
     };
   } catch {
     return null;
@@ -234,12 +217,13 @@ export async function runDaemon(): Promise<void> {
       : prevState?.serverPort && isPortFree(prevState.serverPort)
         ? prevState.serverPort
         : pickFreePort();
-  const webPort =
-    restartWebPort && isPortFree(restartWebPort)
+  const webPort = IS_MONOREPO
+    ? restartWebPort && isPortFree(restartWebPort)
       ? restartWebPort
       : prevState?.webPort && isPortFree(prevState.webPort)
         ? prevState.webPort
-        : pickFreePort();
+        : pickFreePort()
+    : serverPort;
 
   // Open log file for child output.
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -247,22 +231,9 @@ export async function runDaemon(): Promise<void> {
   const ts = () => new Date().toISOString();
   logStream.write(`\n${ts()} === Daemon starting (pid=${process.pid}) ===\n`);
 
-  // ── Portless: if proxy ready, register ONE alias for the web entry ──
-  // portless 是扩展能力：本地端口始终独立监听，portless URL 仅作展示增强。
-  // server 是 web 的内部后端（vite proxy 同源转发 /api /ws），无需独立暴露；
-  // 用户只访问 web 一个入口，故只注册 web 别名 ai-api-monitor.localhost。
-  const usePortless = detectPortless();
-  let portlessUrl: string | null = null;
-  if (usePortless) {
-    portlessUrl = registerPortlessAlias(null, webPort);
-    logStream.write(`${ts()} Portless: web=${portlessUrl}\n`);
-  }
-
-  // 本地端口 URL —— 内部健康检查 / 轮询 / 用户访问始终走这里，永不被 portless 取代。
+  // 本地端口 URL —— 内部健康检查 / 轮询 / 用户访问统一走这里。
   const serverUrl = `http://localhost:${serverPort}`;
   const webUrl = `http://localhost:${webPort}`;
-  // 展示 URL：portless 在用时优先展示稳定 .localhost URL（tray、open web）。
-  const displayWebUrl = portlessUrl ?? webUrl;
 
   const children: ChildProcess[] = [];
   let exiting = false;
@@ -285,10 +256,6 @@ export async function runDaemon(): Promise<void> {
         } catch {
           /* dead */
         }
-      }
-      // Clean up portless alias if it was registered.
-      if (usePortless) {
-        removePortlessAlias(null);
       }
       clearDaemonState();
       logStream.write(`${ts()} Daemon stopped.\n`);
@@ -351,9 +318,18 @@ export async function runDaemon(): Promise<void> {
   try {
     const { createStatusTray, startTrayWs } = await import("./tray.ts");
     const trayHandle = await createStatusTray(
-      displayWebUrl,
       () => {
-        void import("node:child_process").then(({ exec }) => exec(`open ${displayWebUrl}`));
+        void openOrFocusWeb(webUrl)
+          .then((result) => {
+            const detail = result.browser ? ` browser=${result.browser}` : "";
+            const reason = result.reason ? ` reason=${result.reason}` : "";
+            logStream.write(`${ts()} Web UI ${result.action}.${detail}${reason}\n`);
+          })
+          .catch((error: unknown) => {
+            logStream.write(
+              `${ts()} Web UI open failed (${error instanceof Error ? error.message : String(error)}).\n`,
+            );
+          });
       },
       () => cleanup(),
     );
@@ -368,7 +344,6 @@ export async function runDaemon(): Promise<void> {
   }
 
   // 5. Write state file.
-  //    本地端口 URL (serverUrl/webUrl) 始终写入；portless URL 独立字段，可能为 null。
   writeDaemonState({
     pid: process.pid,
     serverPort,
@@ -376,7 +351,6 @@ export async function runDaemon(): Promise<void> {
     startedAt: Date.now(),
     serverUrl,
     webUrl,
-    portlessUrl,
   });
   logStream.write(`${ts()} Daemon ready. state written to ${STATE_FILE}\n`);
 
@@ -474,15 +448,10 @@ export async function restartDaemon(): Promise<DaemonState> {
   return startDaemon();
 }
 
-/// Ensure daemon is running; start if needed. Returns localhost + display URLs.
-/// - `serverUrl`: server 本地端口 URL（内部通信，始终 localhost，从不经 portless）。
-/// - `webUrl`: web 本地端口 URL（保底访问）。
-/// - `displayWebUrl`: 对外展示 URL —— portless 在用时为稳定 .localhost URL，
-///   否则退化为本地端口 URL。server 无展示 URL（它是 web 的内部后端）。
+/// Ensure daemon is running; start if needed. Returns local URLs.
 export async function ensureDaemon(): Promise<{
   serverUrl: string;
   webUrl: string;
-  displayWebUrl: string;
 }> {
   let state = getDaemonState();
   if (!state) {
@@ -491,6 +460,5 @@ export async function ensureDaemon(): Promise<{
   return {
     serverUrl: state.serverUrl,
     webUrl: state.webUrl,
-    displayWebUrl: state.portlessUrl ?? state.webUrl,
   };
 }

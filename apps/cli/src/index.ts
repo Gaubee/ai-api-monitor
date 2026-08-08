@@ -26,7 +26,6 @@ import {
   TUI_DIR,
   TUI_ENTRY,
 } from "./daemon.ts";
-import { ensurePortlessRunningInteractive } from "./portless.ts";
 
 function printHelp(): void {
   console.log(`
@@ -48,23 +47,14 @@ Logs: ~/.ai-api-monitor/daemon.log
 }
 
 /// Spawn the TUI as a foreground process connected to the daemon's WS.
-/// - serverUrl/wsUrl: 本地端口 URL（TUI 始终直连本地端口，portless 不可靠）。
-/// - displayWebUrl: 展示用 web URL（portless 在用时为 .localhost，否则本地端口）。
-/// - localWebUrl: 本地端口 web URL（portless 在用时作为辅助 URL 传入）。
-function launchTui(
-  serverUrl: string,
-  wsUrl: string,
-  displayWebUrl: string,
-  localWebUrl: string,
-): void {
+function launchTui(serverUrl: string, wsUrl: string, webUrl: string): void {
   const child = spawn(BUN_BIN, [TUI_ENTRY], {
     cwd: TUI_DIR,
     env: {
       ...process.env,
       SERVER_URL: serverUrl,
       WS_URL: wsUrl,
-      WEB_URL: displayWebUrl,
-      LOCAL_WEB_URL: localWebUrl,
+      WEB_URL: webUrl,
     },
     stdio: "inherit",
   });
@@ -94,28 +84,18 @@ async function main() {
     const action = args[1] ?? "status";
 
     if (action === "start") {
-      // 启动新 daemon 前，前台交互确保 portless 就绪（若已安装）。
-      await ensurePortlessRunningInteractive();
       await startDaemon();
     } else if (action === "stop") {
       await stopDaemon();
     } else if (action === "restart") {
-      await ensurePortlessRunningInteractive();
       await restartDaemon();
     } else if (action === "status") {
       const state = getDaemonState();
       if (state && isDaemonRunning()) {
         const uptime = Math.round((Date.now() - state.startedAt) / 1000);
-        // 对外入口：portless 在用时展示稳定 .localhost，否则本地端口。
-        // server 是 web 的内部后端（vite proxy 同源转发），不对外暴露。
-        const entryUrl = state.portlessUrl ?? state.webUrl;
-        const entryLabel = state.portlessUrl ? "Entry:    " : "Web:       ";
-        const portNote = state.portlessUrl
-          ? `  (portless → web :${state.webPort})`
-          : `  (port ${state.webPort})`;
         console.log(`Daemon running:
   PID:       ${state.pid}
-  ${entryLabel}${entryUrl}${portNote}
+  Web:       ${state.webUrl}  (port ${state.webPort})
   Server:    ${state.serverUrl}  (internal, port ${state.serverPort})
   Uptime:    ${uptime}s`);
       } else {
@@ -131,14 +111,8 @@ async function main() {
 
   // ── web mode ──
   if (cmd === "web") {
-    // daemon 未运行时才需交互启动 portless（复用 daemon 则 portless 已就绪）。
-    if (!getDaemonState()) {
-      await ensurePortlessRunningInteractive();
-    }
-    const { serverUrl, webUrl, displayWebUrl } = await ensureDaemon();
-    // portless 在用时，展示稳定 .localhost URL，并附本地端口 URL 作为备选。
-    const altLine = displayWebUrl !== webUrl ? `\n  Web (port):    ${webUrl}` : "";
-    console.log(`\n  Web UI: ${displayWebUrl}${altLine}`);
+    const { serverUrl, webUrl } = await ensureDaemon();
+    console.log(`\n  Web UI: ${webUrl}`);
     console.log(`  API:    ${serverUrl}  (internal, proxied via web)`);
     console.log(`\n  Press Ctrl+C to stop this terminal (daemon continues in background).\n`);
     // Keep the terminal attached so the user can Ctrl+C.
@@ -154,15 +128,11 @@ async function main() {
       process.exit(1);
     }
 
-    if (!getDaemonState()) {
-      await ensurePortlessRunningInteractive();
-    }
-    // serverUrl/webUrl = 本地端口（TUI 直连，可靠）；displayWebUrl = 展示主线。
-    const { serverUrl, webUrl, displayWebUrl } = await ensureDaemon();
+    const { serverUrl, webUrl } = await ensureDaemon();
     const wsUrl = serverUrl.replace("http", "ws") + "/ws";
 
     console.log("Launching TUI…");
-    launchTui(serverUrl, wsUrl, displayWebUrl, webUrl);
+    launchTui(serverUrl, wsUrl, webUrl);
     return;
   }
 
