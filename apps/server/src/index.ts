@@ -11,6 +11,7 @@ import { app } from "./app.ts";
 import { store } from "./store.ts";
 import { engine } from "./engine.ts";
 import { hub } from "./ws.ts";
+import { maybeFireWebhook } from "./webhook.ts";
 
 const PORT = Number(process.env.PORT ?? 3001);
 
@@ -31,7 +32,7 @@ app.get(
         (ws as unknown as Parameters<typeof hub.add>[0]).send("pong");
         return;
       }
-      // 业务上行：subscribe / set-prefs（JSON）。
+      // 业务上行：subscribe / set-prefs / inject-*（JSON）。
       if (typeof raw !== "string") return;
       try {
         const msg = ClientMsgSchema.parse(JSON.parse(raw));
@@ -40,6 +41,30 @@ app.get(
           hub.subscribe(w, msg.projection);
         } else if (msg.type === "set-prefs") {
           store.setPrefs(msg.prefs);
+        } else if (msg.type === "inject-begin") {
+          // 暂停内部定时器（引用计数 +1），创建注入会话。
+          engine.pauseForInject(msg.targetId);
+          const ok = store.startInjectSession(msg.targetId, msg.request);
+          if (!ok) {
+            // target 不存在，立即恢复计数避免泄漏。
+            engine.resumeFromInject(msg.targetId);
+          }
+        } else if (msg.type === "inject-chunk") {
+          // 累积响应文本，解析 SSE 首个 data event 时间戳。
+          store.appendInjectChunk(msg.targetId, msg.chunk);
+        } else if (msg.type === "inject-end") {
+          // 构造完整 ProbeDetail，记录结果，恢复定时器（计数归零时）。
+          const result = store.finishInjectSession(msg.targetId, {
+            status: msg.status,
+            ok: msg.ok,
+            reason: msg.reason,
+          });
+          if (result) {
+            hub.pushWall();
+            hub.pushTray();
+            void maybeFireWebhook(msg.targetId, result.prevOk, msg.ok, store.prefs);
+          }
+          engine.resumeFromInject(msg.targetId);
         }
       } catch {
         /* 无效 JSON，忽略 */

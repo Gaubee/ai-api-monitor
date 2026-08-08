@@ -34,11 +34,31 @@ export interface TargetState {
   lastProbe: ProbeDetail | null;
 }
 
+/// SDK 流式注入会话（per-target）。
+interface InjectSession {
+  request: {
+    url: string;
+    method: string;
+    headers: Record<string, string>;
+    body: string;
+    startedAt: number;
+  };
+  /// 累积的响应文本（SSE chunks 拼接）。
+  responseChunks: string[];
+  /// SSE 首个 data event 到达时间（作为 pong latency 基准）。
+  firstDataAt: number | null;
+}
+
 class Store {
   private states = new Map<string, TargetState>();
   private agentProviders: AgentProvider[] = [];
+  /// SDK 流式注入会话（targetId → session）。一次性注入不创建会话。
+  private injectSessions = new Map<string, InjectSession>();
   /// 全局偏好（后端权威，持久化到 config.toml 顶层）。
-  prefs: AppPrefs = { notifyEnabled: true };
+  prefs: AppPrefs = {
+    notifyEnabled: true,
+    webhook: { enabled: false, url: "", onFailure: true, onRecovery: false },
+  };
 
   constructor() {
     this.reload();
@@ -277,6 +297,109 @@ class Store {
 
   getLastProbe(id: string): ProbeDetail | null {
     return this.states.get(id)?.lastProbe ?? null;
+  }
+
+  // ── SDK 注入：一次性 + 流式 ──
+
+  /// 一次性注入：直接记录完整的 request-response（不暂停定时器）。
+  /// 返回变化前的 ok 状态（供 webhook transition 检测）。
+  ingestRecord(id: string, detail: ProbeDetail): boolean | null {
+    const state = this.states.get(id);
+    if (!state) return null;
+    const prevOk = state.probed ? state.lastOk : state.lastOk;
+    this.recordResult(id, detail.ok, detail.status, detail.latencyMs, detail.reason);
+    this.recordLastProbe(id, detail);
+    return prevOk;
+  }
+
+  /// 流式注入开始：创建会话。
+  startInjectSession(
+    id: string,
+    request: {
+      url: string;
+      method: string;
+      headers: Record<string, string>;
+      body: string;
+      startedAt: number;
+    },
+  ): boolean {
+    if (!this.states.has(id)) return false;
+    this.injectSessions.set(id, { request, responseChunks: [], firstDataAt: null });
+    return true;
+  }
+
+  /// 流式注入 chunk：累积响应文本，解析 SSE 首个 data event 时间戳。
+  appendInjectChunk(id: string, chunk: string): void {
+    const session = this.injectSessions.get(id);
+    if (!session) return;
+    session.responseChunks.push(chunk);
+    // 首个 data event 检测（data: 开头且非 [DONE]）
+    if (session.firstDataAt === null) {
+      for (const line of chunk.split("\n")) {
+        const trimmed = line.trim();
+        if (trimmed.startsWith("data:") && !trimmed.includes("[DONE]")) {
+          session.firstDataAt = Date.now();
+          break;
+        }
+        // error event 也算"首个响应"
+        if (trimmed.startsWith("event: error") || trimmed.startsWith("error:")) {
+          session.firstDataAt = Date.now();
+          break;
+        }
+      }
+    }
+  }
+
+  /// 流式注入结束：构造完整 ProbeDetail 并记录。返回 { prevOk, detail } 或 null。
+  finishInjectSession(
+    id: string,
+    response: { status: number; ok: boolean; reason: string },
+  ): { prevOk: boolean; detail: ProbeDetail } | null {
+    const session = this.injectSessions.get(id);
+    if (!session) return null;
+    this.injectSessions.delete(id);
+
+    const state = this.states.get(id);
+    if (!state) return null;
+    const prevOk = state.probed ? state.lastOk : state.lastOk;
+
+    const endAt = Date.now();
+    const responseBody = session.responseChunks.join("");
+    // latency = 首个 data event 时间 - request 开始时间；无 data event 则用 end 时间。
+    const pongAt = session.firstDataAt ?? endAt;
+    const latencyMs = Math.max(0, pongAt - session.request.startedAt);
+
+    // 脱敏请求头（复用 engine 的逻辑：authorization mask）
+    const requestHeaders: Record<string, string> = {};
+    for (const [k, v] of Object.entries(session.request.headers)) {
+      if (k.toLowerCase() === "authorization" || k.toLowerCase() === "x-api-key") {
+        requestHeaders[k] = v.length > 12 ? `${v.slice(0, 8)}…****` : "****";
+      } else {
+        requestHeaders[k] = v;
+      }
+    }
+
+    const detail: ProbeDetail = {
+      at: endAt, // response-end 时间（前端"最新请求"基于此）
+      url: session.request.url,
+      method: session.request.method,
+      requestHeaders,
+      requestBody: session.request.body,
+      status: response.status,
+      responseBody,
+      ok: response.ok,
+      latencyMs,
+      reason: response.reason,
+    };
+
+    this.recordResult(id, response.ok, response.status, latencyMs, response.reason);
+    this.recordLastProbe(id, detail);
+    return { prevOk, detail };
+  }
+
+  /// 注入会话是否存在。
+  hasInjectSession(id: string): boolean {
+    return this.injectSessions.has(id);
   }
 
   nextIntervalMs(id: string): number {

@@ -2,9 +2,18 @@
 
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
-import { ProbeTargetInputSchema } from "@api-monitor/shared";
+import { ProbeTargetInputSchema, ProbeDetailSchema } from "@api-monitor/shared";
+import { z } from "zod/v4";
+
+/// SDK 注入 body：targetId + 完整 ProbeDetail。
+const IngestBodySchema = z.object({
+  targetId: z.string(),
+  detail: ProbeDetailSchema,
+});
 import { store } from "./store.ts";
 import { engine } from "./engine.ts";
+import { hub } from "./ws.ts";
+import { maybeFireWebhook } from "./webhook.ts";
 import { listAgents } from "./agents/index.ts";
 
 export const app = new Hono();
@@ -79,5 +88,17 @@ app.get("/api/targets/:id/last-probe", (c) => {
 app.post("/api/targets/:id/probe", (c) => {
   const id = c.req.param("id");
   void engine.probe(id);
+  return c.json({ ok: true });
+});
+
+/// SDK 一次性注入：提交完整的 request-response（替代 ping-pong）。
+/// body = { targetId, detail: ProbeDetail }。targetId 放 body 避免 URL 编码问题。
+app.post("/api/ingest", zValidator("json", IngestBodySchema), (c) => {
+  const { targetId, detail } = c.req.valid("json");
+  const prevOk = store.ingestRecord(targetId, detail);
+  if (prevOk === null) return c.json({ error: "target not found" }, 404);
+  hub.pushWall();
+  hub.pushTray();
+  void maybeFireWebhook(targetId, prevOk, detail.ok, store.prefs);
   return c.json({ ok: true });
 });
