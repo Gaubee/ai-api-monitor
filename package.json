@@ -19,7 +19,7 @@
   "author": "gaubee",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/gaubee/api-monitor.git"
+    "url": "git+https://github.com/Gaubee/ai-api-monitor.git"
   },
   "bin": {
     "ai-api-monitor": "dist/cli/index.mjs"
