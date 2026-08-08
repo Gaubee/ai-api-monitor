@@ -1,0 +1,35 @@
+{
+  "name": "@jixo/ai-api-monitor-sdk",
+  "version": "0.1.0",
+  "description": "SDK for ai-api-monitor: inject request-response data and subscribe to probe events.",
+  "license": "MIT",
+  "author": "gaubee",
+  "files": [
+    "dist/",
+    "LICENSE",
+    "README.md"
+  ],
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "build": "vp pack src/index.ts -d dist -f esm",
+    "test": "vp test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@api-monitor/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.21",
+    "typescript": "^5.8.3"
+  }
+}

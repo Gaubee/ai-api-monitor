@@ -54,14 +54,21 @@ console.log("3/5  Packing cli...");
 run(`${VP} pack apps/cli/src/index.ts -d dist/cli -f esm --deps.never-bundle opentray`, "cli");
 
 // ── 4. tui → dist/tui/ ──
-console.log("4/5  Packing tui...");
+console.log("4/6  Packing tui...");
 run(
   `${VP} pack apps/tui/src/index.ts -d dist/tui -f esm --deps.never-bundle blessed --deps.never-bundle blessed-contrib`,
   "tui",
 );
 
-// ── 5. web → web/dist/ ──
-console.log("5/5  Building web...");
+// ── 5. sdk → packages/sdk/dist/ ──
+console.log("5/6  Packing sdk...");
+run(
+  `${VP} pack packages/sdk/src/index.ts -d packages/sdk/dist -f esm --deps.never-bundle zod`,
+  "sdk",
+);
+
+// ── 6. web → web/dist/ ──
+console.log("6/6  Building web...");
 try {
   execSync(`${VP} -C apps/web build`, { cwd: ROOT, stdio: "inherit" });
   // Vite outputs to apps/web/dist/ — copy to web/dist/ for publishing.
