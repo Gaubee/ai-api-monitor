@@ -1,6 +1,6 @@
 # API Monitor
 
-Uptime/latency monitor for OpenAI-compatible `/v1/responses` endpoints. Auto-discovers API providers from AI coding agents (Codex, Claude Code, ZCode, Pi, OpenCode, Qoder, Trae, Gemini CLI).
+Uptime/latency monitor for AI API endpoints. Supports 4 protocol standards (**OpenAI Responses / OpenAI Chat / Anthropic / Gemini**), with correct response success/failure detection (not just HTTP 2xx). Auto-discovers API providers from 24 AI coding agents (aligned with the [OpenSpec](https://github.com/Fission-AI/OpenSpec) supported-tools list).
 
 Two frontends share one probe engine:
 
@@ -84,7 +84,41 @@ ai-api-monitor daemon stop
 
 ## Configuration
 
-The server auto-discovers providers from agent configs (`~/.codex/`, `~/.claude/`, `~/.zcode/`, `~/.pi/`, etc.). Manual targets persist in `~/.ai-api-monitor/config.toml`. Use the web UI to manage targets.
+The server auto-discovers providers from agent configs. Manual targets persist in `~/.ai-api-monitor/config.toml`. Use the web UI to manage targets.
+
+### Supported agents (24)
+
+Aligned with the [OpenSpec supported-tools list](https://github.com/Fission-AI/OpenSpec/blob/main/docs/supported-tools.md). Each adapter reads the agent's config and infers the correct protocol standard automatically.
+
+| Agent               | Config path                                        | Protocol                              |
+| ------------------- | -------------------------------------------------- | ------------------------------------- |
+| Codex               | `~/.codex/config.toml`                             | OpenAI Responses/Chat (by `wire_api`) |
+| Claude Code         | `~/.claude/settings.json`                          | Anthropic                             |
+| OpenCode            | `~/.config/opencode/opencode.json`                 | by `kind`                             |
+| ZCode               | `~/.zcode/v2/config.json`                          | by `kind`                             |
+| Crush (Charm)       | `~/.config/crush/crush.json`                       | by `type`                             |
+| Continue            | `~/.continue/config.json`                          | by `provider`                         |
+| Kimi Code           | `~/.kimi/config.toml`                              | OpenAI                                |
+| ReasonIX            | `~/.reasonix/config.toml`                          | by `kind`                             |
+| Qwen Code           | `~/.qwen/settings.json`                            | OpenAI                                |
+| Vibe (Mistral)      | `~/.vibe/config.toml`                              | OpenAI                                |
+| ForgeCode           | `~/.forge/config.toml`                             | OpenAI                                |
+| JetBrains Junie     | `~/.junie/models/*.json`                           | by `apiType`                          |
+| Pi                  | `~/.pi/agent/models.json`                          | by `api`                              |
+| Qoder               | `~/.qoder/.config.json`                            | OpenAI                                |
+| Trae                | `~/Library/Application Support/Trae/settings.json` | OpenAI                                |
+| iFlow               | `~/.iflow/settings.json`                           | OpenAI                                |
+| CodeBuddy (Tencent) | `~/.codebuddy/settings.json`                       | OpenAI                                |
+| MiniMax Code        | `~/.minimax/config.json`                           | OpenAI                                |
+| Roo Code            | VS Code globalStorage                              | OpenAI                                |
+| Kilo Code           | `~/.kilocode/settings.json`                        | OpenAI                                |
+| CoStrict            | `~/.costrict/config.json` + `auth.json`            | OpenAI                                |
+| GitHub Copilot      | env `COPILOT_PROVIDER_*`                           | by `COPILOT_PROVIDER_TYPE`            |
+| Factory Droid       | `~/.factory/settings.json`                         | OpenAI                                |
+| Gemini CLI          | `~/.gemini/settings.json` + env                    | Gemini                                |
+
+**Not supported** (C-tier: OAuth / SecureStorage / SaaS — apiKey not readable from config files):
+Cursor, Cline, Augment (Auggie), Kiro, Amazon Q, Devin, Windsurf, Lingma, CodeArts Agent (Huawei), Antigravity, IBM Bob. These agents authenticate via OAuth flows or OS keychain storage, so their API keys cannot be auto-discovered. Add them as manual targets with an explicit API key instead.
 
 ## Build & publish
 

@@ -16,7 +16,7 @@
 	 */
 
 	import type { Sample, PeriodKey } from "@api-monitor/shared";
-	import { bucketizeAt, windowMsFor } from "@api-monitor/shared";
+	import { bucketizeAt, windowMsFor, BUCKET_COUNT } from "@api-monitor/shared";
 	import { ChartContainer, type ChartConfig } from "$lib/components/ui/chart";
 	import { Chart, Bars } from "layerchart/svg";
 	import { onDestroy } from "svelte";
@@ -69,29 +69,102 @@
 		"hsl(25 95% 53%)", // 4 error-ish — orange
 		"hsl(0 84% 50%)", // 5 down — red
 	];
+
+	// ── 悬浮 tooltip：跟随鼠标定位到对应 bucket ──
+	let hoverIndex = $state<number | null>(null);
+	let hoverX = $state(0);
+
+	const bucketMs = $derived(Math.floor(winMs / BUCKET_COUNT));
+	const windowStart = $derived(effectiveNow - winMs);
+
+	/// bucket i 的绝对时间范围 [start, end)。
+	function bucketTimeRange(i: number): { start: number; end: number } {
+		return { start: windowStart + i * bucketMs, end: windowStart + (i + 1) * bucketMs };
+	}
+
+	function fmtTime(t: number): string {
+		return new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+	}
+
+	function fmtDuration(ms: number): string {
+		if (ms < 60_000) return `${Math.round(ms / 1000)}s`;
+		const min = Math.floor(ms / 60_000);
+		if (min < 60) return `${min}m`;
+		return `${Math.floor(min / 60)}h${min % 60 ? `${min % 60}m` : ""}`;
+	}
+
+	const hoverBucket = $derived(hoverIndex !== null ? buckets[hoverIndex] : null);
+	const hoverRange = $derived(hoverIndex !== null ? bucketTimeRange(hoverIndex) : null);
+
+	function onPointerMove(e: PointerEvent) {
+		const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		const ratio = (e.clientX - rect.left) / rect.width;
+		const idx = Math.max(0, Math.min(BUCKET_COUNT - 1, Math.floor(ratio * BUCKET_COUNT)));
+		hoverIndex = idx;
+		// tooltip 跟随鼠标，限制在容器内（用百分比定位）
+		hoverX = ((e.clientX - rect.left) / rect.width) * 100;
+	}
+
+	function onPointerLeave() {
+		hoverIndex = null;
+	}
 </script>
 
-<ChartContainer {chartConfig} class="h-10 w-full">
-	<Chart
-		data={chartData}
-		x="index"
-		y="severity"
-		c="severity"
-		{cDomain}
-		{cRange}
-		yDomain={[0, 5]}
-		bandPadding={0.15}
-		axis={false}
-		grid={false}
-		rule={false}
-		highlight={false}
-		padding={{ left: 0, right: 0, top: 2, bottom: 0 }}
-	>
-		{#snippet marks()}
-			<Bars rounded="top" radius={1} strokeWidth={0} />
-		{/snippet}
-	</Chart>
-</ChartContainer>
+<div
+	class="relative w-full"
+	onpointermove={onPointerMove}
+	onpointerleave={onPointerLeave}
+>
+	<ChartContainer {chartConfig} class="h-10 w-full">
+		<Chart
+			data={chartData}
+			x="index"
+			y="severity"
+			c="severity"
+			{cDomain}
+			{cRange}
+			yDomain={[0, 5]}
+			bandPadding={0.15}
+			axis={false}
+			grid={false}
+			rule={false}
+			highlight={false}
+			padding={{ left: 0, right: 0, top: 2, bottom: 0 }}
+		>
+			{#snippet marks()}
+				<Bars rounded="top" radius={1} strokeWidth={0} />
+			{/snippet}
+		</Chart>
+	</ChartContainer>
+
+	<!-- 悬浮 tooltip：显示 bucket 的 ok/fail/延迟/时间范围 -->
+	{#if hoverBucket && hoverRange}
+		<div
+			class="pointer-events-none absolute top-0 z-50 -translate-x-1/2 -translate-y-full rounded-lg border border-border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-md"
+			style="left: {Math.max(8, Math.min(92, hoverX))}%"
+		>
+			{#if hoverBucket.total === 0}
+				<span class="text-muted-foreground">No data</span>
+			{:else}
+				<div class="flex flex-col gap-0.5">
+					<div class="flex items-center gap-1.5 font-medium">
+						<span class="text-green-500">{hoverBucket.okCount} ok</span>
+						{#if hoverBucket.failCount > 0}
+							<span class="text-red-500">{hoverBucket.failCount} fail</span>
+						{/if}
+						{#if hoverBucket.avgMs >= 0}
+							<span class="text-muted-foreground">{hoverBucket.avgMs}ms</span>
+						{/if}
+					</div>
+					<div class="text-muted-foreground">
+						{fmtTime(hoverRange.start)}–{fmtTime(hoverRange.end)}
+						<span class="ml-1 opacity-60">({fmtDuration(bucketMs)}/bar)</span>
+					</div>
+				</div>
+			{/if}
+		</div>
+	{/if}
+</div>
 <div class="mt-1 flex justify-between text-[10px] text-muted-foreground">
 	<span>oldest</span>
 	<span>now</span>
