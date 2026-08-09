@@ -1,32 +1,23 @@
+<!--
+  Intent: document metadata and browser icon declarations.
+  Original request (2026-08-09): use the selected Scope Echo icon for the WebUI favicon and top-left logo.
+-->
 <!doctype html>
-<html lang="en">
+<html lang="en" data-carbon-theme="g100">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon/favicon-16x16.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon/favicon-48x48.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/favicon/apple-touch-icon.png" />
     <title>API Monitor</title>
     <script>
       document.title = `API Monitor [${location.host}]`;
     </script>
-    <script>
-      window.addEventListener("error", function (e) {
-        document.body.innerHTML =
-          '<pre style="color:red;padding:20px">RUNTIME ERROR:\n' +
-          e.message +
-          "\n" +
-          ((e.error && e.error.stack) || "") +
-          "</pre>";
-      });
-      window.addEventListener("unhandledrejection", function (e) {
-        document.body.innerHTML =
-          '<pre style="color:red;padding:20px">PROMISE REJECTION:\n' +
-          ((e.reason && e.reason.stack) || e.reason) +
-          "</pre>";
-      });
-    </script>
   </head>
   <body>
-    <div id="app"></div>
-    <div id="toaster"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
