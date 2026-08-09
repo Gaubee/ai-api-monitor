@@ -1,6 +1,6 @@
 {
   "name": "ai-api-monitor",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Uptime/latency monitor for AI API endpoints. Supports 4 protocol standards (OpenAI Responses/Chat, Anthropic, Gemini) with correct response detection. Auto-discovers providers from 24 AI coding agents.",
   "keywords": [
     "agent",

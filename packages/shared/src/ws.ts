@@ -8,7 +8,12 @@
 // 后端只在投影输出变化时推送全量快照，消除多端状态漂移。
 
 import { z } from "zod/v4";
-import { ProbeTargetSchema, AgentProviderSchema, SampleSchema } from "./types.ts";
+import {
+  ProbeTargetSchema,
+  AgentProviderSchema,
+  SampleSchema,
+  ConfigChangeSchema,
+} from "./types.ts";
 
 // ── 公共数据结构 ──
 
@@ -82,6 +87,9 @@ export const WallStateMsgSchema = z.object({
   projection: z.literal("wall"),
   targets: z.array(TargetStatusSchema),
   histories: z.record(z.string(), z.array(SampleSchema)),
+  /// Per-target config change events（agent 凭证自动同步产生）。
+  /// 可选字段（旧消费端可能不解析）。
+  configChanges: z.record(z.string(), z.array(ConfigChangeSchema)).default({}),
   agentProviders: z.array(AgentProviderSchema),
   prefs: AppPrefsSchema,
 });

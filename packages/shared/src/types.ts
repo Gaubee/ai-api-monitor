@@ -11,6 +11,9 @@ export const ProbeTargetSchema = z.object({
   id: z.string(),
   source: z.enum(["manual", "agent"]),
   providerName: z.string(),
+  /// 来源 agent 标识（如 "claude-code"、"zcode"）。
+  /// 用户从 agent provider 选用时保留；纯手填 target 无此字段。
+  agentId: z.string().optional(),
   baseUrl: z.string(),
   apiKey: z.string(),
   model: z.string(),
@@ -31,6 +34,8 @@ export type ProbeTarget = z.infer<typeof ProbeTargetSchema>;
 export const ProbeTargetInputSchema = z.object({
   source: z.enum(["manual", "agent"]).default("manual"),
   providerName: z.string(),
+  /// 来源 agent 标识（前端 form 提交时携带，create 保留到 target）。
+  agentId: z.string().optional(),
   baseUrl: z.string().optional(),
   apiKey: z.string().optional(),
   model: z.string(),
@@ -80,6 +85,16 @@ export const SampleSchema = z.object({
 });
 export type Sample = z.infer<typeof SampleSchema>;
 
+/// A credential configuration change event (baseUrl/apiKey synced from agent config).
+/// `from`/`to` are masked for apiKey. Recorded in chart as a blue marker.
+export const ConfigChangeSchema = z.object({
+  t: z.number(),
+  field: z.string(), // "baseUrl" | "apiKey"
+  from: z.string(),
+  to: z.string(),
+});
+export type ConfigChange = z.infer<typeof ConfigChangeSchema>;
+
 /// A flat display row for ONE status bar.
 export const BucketSchema = z.object({
   severity: z.number().int().min(0).max(5),
@@ -88,6 +103,8 @@ export const BucketSchema = z.object({
   failCount: z.number().int(),
   total: z.number().int(),
   label: z.string(),
+  /// Config change events falling within this bucket's time range.
+  configChanges: z.array(ConfigChangeSchema).default([]),
 });
 export type Bucket = z.infer<typeof BucketSchema>;
 

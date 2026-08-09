@@ -1,0 +1,388 @@
+// Carbon Design System 全量样式。
+// 导入 @carbon/react 的完整 SCSS（含组件 + grid + type + theme）。
+// 主题：g10（浅）+ g100（深），通过 <html data-carbon-theme="g100"> 切换。
+
+// `as *` 去命名空间，使 $spacing-* / $support-* 等 token 可直接使用。
+// @carbon/react 默认只输出组件样式，不自动输出主题 CSS 变量，
+// 必须手动 @include theme() 将主题 token 注入为 CSS 自定义属性。
+@use "@carbon/react" as *;
+@use "@carbon/react/scss/theme" as carbon-theme;
+
+// ── 主题注入 ──
+// 默认 g10（浅色）：:root 上输出全部 token。
+// g100（深色）：[data-carbon-theme="g100"] 覆盖。切换由 styles/theme.ts 控制。
+:root {
+  @include carbon-theme.theme($g10);
+}
+[data-carbon-theme="g100"] {
+  @include carbon-theme.theme($g100);
+}
+
+// ── 全局基础样式 ──
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family:
+    "IBM Plex Sans",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  background-color: var(--cds-background);
+  color: var(--cds-text-primary);
+}
+
+#root {
+  min-height: 100vh;
+}
+
+// 滚动条样式（Carbon 风格）
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--cds-border-strong);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--cds-border-subtle);
+}
+
+// ── Header 状态标签 + 操作按钮间距 ──
+// HeaderGlobalBar 用 flex-end 靠右，align-items: center 垂直居中。
+// 子元素间距统一用 gap 管理，分组靠 separator。
+.cds--header__global {
+  align-items: center;
+  padding-inline-end: $spacing-03;
+}
+
+// ── Header 品牌标识 ──
+// 固定 24px，确保 logo 不挤压 Carbon Header 的 48px 交互高度。
+// HeaderName 内部 Carbon 用 <span> 包裹 logo + 文字，默认行内布局导致基线错位。
+// 把这个 span 变成 flex + center，让 logo 和文字干净地对齐。
+.cds--header__name > span {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+.header-brand-logo {
+  width: 1.5rem;
+  height: 1.5rem;
+  object-fit: contain;
+}
+
+.header-status-tag {
+  align-self: center;
+  margin-inline-end: $spacing-02;
+}
+
+// ── Header 时间窗口 Select（inline 变体）──
+// 适配 Header 48px 高度，与 Tag 垂直居中对齐。
+.header-window-select {
+  align-self: center;
+  // Carbon 的 .cds--form-item 默认 flex:1 会贪婪占满 Header 剩余空间，
+  // 限制为内容宽度，让 Tag/Select/action 紧凑靠右排列。
+  flex: 0 0 auto;
+  // Select 与左侧 Tag 组之间用 margin 制造分界
+  margin-inline-start: $spacing-02;
+  margin-inline-end: $spacing-03;
+  // 去掉 label 占用的空间
+  .cds--label {
+    display: none;
+  }
+  // 输入框高度压缩
+  .cds--select-input {
+    height: 2rem;
+    min-height: 2rem;
+    padding-block: 0;
+  }
+}
+
+// ── AgentBadge（卡片标题行的来源标识）──
+.agent-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-02;
+  flex-shrink: 0;
+  padding: 0 $spacing-02;
+  height: 1.25rem;
+  border-radius: $spacing-05;
+  background-color: $layer-hover;
+  font-size: 0.6875rem;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--cds-text-secondary);
+}
+
+// icon-only badge（有 logo 时）
+.agent-badge--icon {
+  padding: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  justify-content: center;
+  border: none;
+  background-color: transparent;
+  cursor: pointer;
+  &:hover {
+    background-color: $layer-hover;
+  }
+}
+
+.agent-badge__logo {
+  width: 1rem;
+  height: 1rem;
+  object-fit: contain;
+  // 深色主题下将所有 logo 统一反色为白色（16px 下品牌色辨识度低，统一更清晰）。
+  // 浅色主题保留原品牌色。
+  [data-carbon-theme="g100"] & {
+    filter: brightness(0) invert(1);
+  }
+}
+
+// ── Wall 主网格 ──
+// 使用 Carbon Grid 标准 row-gap（wide gutter），统一卡片间垂直节奏。
+// grid-auto-rows: min-content 确保每行高度跟随内容（而非被 Grid stretch 冻结在首测高度，导致内容溢出）。
+.wall-grid {
+  row-gap: $spacing-05;
+  grid-auto-rows: min-content;
+}
+
+// ── TargetCard 内部布局 ──
+// 所有间距统一使用 Carbon spacing token，避免内联硬编码
+
+.target-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-03;
+}
+
+.target-card__title {
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+  min-width: 0;
+  flex: 1;
+}
+
+.target-card__icon--up {
+  fill: $support-success;
+  flex-shrink: 0;
+}
+
+.target-card__icon--down {
+  fill: $support-error;
+  flex-shrink: 0;
+}
+
+// ── StatusIcon（Agent logo 嵌入状态色 border 圆圈）──
+// 透明背景 + 状态色 border（绿=ok，红=fail），logo 保持原色。
+.status-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+// StatusIcon 的 tooltip 换行显示 agent 名 + baseUrl
+.status-icon-tooltip .cds--tooltip-content {
+  white-space: pre-line;
+}
+
+.status-icon--ok {
+  border: 2px solid $support-success;
+}
+
+.status-icon--fail {
+  border: 2px solid $support-error;
+}
+
+.status-icon__logo {
+  width: 82%;
+  height: 82%;
+  object-fit: contain;
+  // logo 着色为卡片字体色：亮色=深字(#161616)，深色=浅字(#f4f4f4)。
+  // brightness(0) → 纯黑；brightness(0) invert(1) → 纯白。
+  filter: brightness(0); // 亮色默认：纯黑 ≈ text-primary #161616
+  [data-carbon-theme="g100"] & {
+    filter: brightness(0) invert(1); // 深色：纯白 ≈ text-primary #f4f4f4
+  }
+}
+
+.target-card__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.target-card__actions {
+  display: flex;
+  gap: $spacing-01;
+  flex-shrink: 0;
+}
+
+.target-card__meta {
+  display: flex;
+  align-items: baseline;
+  gap: $spacing-05;
+  margin-top: $spacing-03;
+}
+
+.target-card__model {
+  color: var(--cds-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.target-card__latency {
+  color: var(--cds-text-secondary);
+}
+
+.target-card__latency--ok {
+  color: $support-success;
+}
+
+.target-card__ago {
+  color: var(--cds-text-helper);
+}
+
+.target-card__bar {
+  margin-top: $spacing-04;
+}
+
+// ── StatusBar（原生 div bars）──
+// tooltip 定位在 track 上方，绝不侵入下方的 stats 区域。
+.status-bar {
+  position: relative;
+  height: 48px;
+  width: 100%;
+}
+
+.status-bar__track {
+  display: flex;
+  align-items: stretch;
+  gap: 1px;
+  height: 100%;
+  width: 100%;
+}
+
+// 每个 slot 占据上下两半：上半探测数据，下半 configChange 标记。
+.status-bar__bar-slot {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+  &:hover,
+  &.status-bar__bar-slot--hover {
+    outline: 1px solid var(--cds-icon-primary);
+    outline-offset: 2px;
+    z-index: 2;
+    position: relative;
+  }
+}
+
+.status-bar__bar {
+  border-radius: 1px;
+  width: 100%;
+}
+
+// configChange 蓝色标记（向下长，固定短高度）
+.status-bar__bar--config {
+  background-color: var(--cds-link-primary, #0f62fe);
+  height: 20%;
+  margin-top: 1px;
+}
+
+// tooltip 用 Carbon 的 inverse 配色 token（深底浅字，双主题通用）。
+// --cds-background-inverse / --cds-text-inverse 在亮色=#393939/#fff，深色=#fff/#161616。
+.status-bar__tooltip {
+  position: absolute;
+  bottom: calc(100% + $spacing-02); // 在 track 上方，留 gap
+  transform: translateX(-50%); // 以 bar 中心对齐
+  background-color: var(--cds-background-inverse);
+  color: var(--cds-text-inverse);
+  padding: $spacing-02 $spacing-03;
+  border-radius: 2px;
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 10;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+.status-bar__tooltip-line {
+  &:not(:last-child) {
+    margin-bottom: 1px;
+  }
+}
+
+.target-card__stats {
+  display: flex;
+  gap: $spacing-06;
+  margin-top: $spacing-04;
+}
+
+.target-card__stat {
+  min-width: 0;
+}
+
+.target-card__stat-label {
+  color: var(--cds-text-helper);
+}
+
+// ── 动画 ──
+
+// 卡片入场动画
+@keyframes card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.card-enter {
+  animation: card-enter 0.3s ease-out;
+}
+
+// probe 脉冲动画
+@keyframes probe-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(57, 181, 74, 0.4);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(57, 181, 74, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(57, 181, 74, 0);
+  }
+}
+
+.probe-pulse {
+  animation: probe-pulse 0.6s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-enter,
+  .probe-pulse {
+    animation: none;
+  }
+}
