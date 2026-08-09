@@ -16,15 +16,25 @@ import type {
   AgentProvider,
   AppPrefs,
   TargetStatus,
+  ConfigChange,
 } from "@api-monitor/shared";
 import { MAX_SAMPLES, inferStandard, DEFAULT_STANDARD } from "@api-monitor/shared";
 import { loadConfig, saveConfig, clampInterval } from "./config.ts";
 import { loadAllAgentProviders } from "./agents/index.ts";
 import { hub } from "./ws.ts";
+import {
+  loadHistory,
+  appendSample,
+  appendConfigChange,
+  trimHistory,
+  deleteHistory,
+} from "./history-store.ts";
 
 export interface TargetState {
   target: ProbeTarget;
   samples: Sample[];
+  /// Credential config change events (from agent config auto-sync).
+  configChanges: ConfigChange[];
   probed: boolean;
   lastOk: boolean;
   lastLatencyMs: number;
@@ -72,47 +82,124 @@ class Store {
     this.states.clear();
 
     // 1. Load manual targets from config.toml (the only persisted source).
+    //    Also load persisted history (samples + configChanges) from jsonl.
     for (const s of loaded.targets) {
       if (s.source !== "manual") continue; // ignore legacy codex/agent entries
       const target = this.resolveManualStored(s);
-      if (target) this.states.set(target.id, this.freshState(target));
+      if (target) {
+        const history = loadHistory(target.id);
+        this.states.set(target.id, this.freshState(target, history));
+      }
     }
 
     // 2. Auto-discover agent targets (memory only, not persisted).
+    //    Agent targets also load persisted history (enables wall display after restart).
     for (const ap of this.agentProviders) {
       const models = ap.models.length > 0 ? ap.models : ["default"];
       const standard = inferStandard(ap.kind, ap.agentId);
       for (const model of models) {
         const targetId = `${ap.agentId}::${ap.name}::${model}`;
         if (this.states.has(targetId)) continue;
+        const history = loadHistory(targetId);
         this.states.set(
           targetId,
-          this.freshState({
-            id: targetId,
-            source: "agent",
-            providerName: `${ap.agentName}/${ap.name}`,
-            baseUrl: ap.baseUrl,
-            apiKey: ap.apiKey,
-            model,
-            standard,
-            onSuccessSec: 300,
-            onFailSec: 30,
-            enabled: false,
-            paused: false,
-            chartPeriod: "inherit",
-          }),
+          this.freshState(
+            {
+              id: targetId,
+              source: "agent",
+              providerName: `${ap.agentName}/${ap.name}`,
+              agentId: ap.agentId,
+              baseUrl: ap.baseUrl,
+              apiKey: ap.apiKey,
+              model,
+              standard,
+              onSuccessSec: 300,
+              onFailSec: 30,
+              enabled: false,
+              paused: false,
+              chartPeriod: "inherit",
+            },
+            history,
+          ),
         );
       }
+    }
+
+    // 3. Sync agent credentials for manual targets with agentId.
+    this.syncAgentCredentials();
+  }
+
+  /// 从 providerName 反查 agentId。
+  /// 旧 config 的 target 无 agentId 字段，用此在 reload 时补全。
+  /// 匹配策略：精确 `agentName/name` 失败时，用 `agentName/` 前缀匹配（容错
+  /// providerName 带 baseUrl 后缀或自定义文本的情况）。
+  private lookupAgentIdByProviderName(providerName: string): string | undefined {
+    // 精确匹配
+    const exact = this.agentProviders.find((p) => `${p.agentName}/${p.name}` === providerName);
+    if (exact) return exact.agentId;
+    // 前缀匹配：providerName 以 `agentName/` 开头
+    const prefix = this.agentProviders.find((p) => providerName.startsWith(`${p.agentName}/`));
+    return prefix?.agentId;
+  }
+
+  /// Sync baseUrl/apiKey for manual targets that have an agentId.
+  /// When the agent's config file changes credentials, auto-update the target
+  /// and record a ConfigChange event. This is the "auto-sync" behavior — no
+  /// dirty flag, manual edits to baseUrl/apiKey are system-internal and sync
+  /// immediately (they go through update() which persists to config.toml).
+  syncAgentCredentials(): void {
+    let changed = false;
+    for (const state of this.states.values()) {
+      const t = state.target;
+      if (!t.agentId || t.source !== "manual") continue;
+      // Find the matching agent provider by agentName/name (from providerName).
+      const ap = this.agentProviders.find((p) => `${p.agentName}/${p.name}` === t.providerName);
+      if (!ap) continue; // provider may have been removed from agent config
+      const now = Date.now();
+      if (ap.baseUrl && ap.baseUrl !== t.baseUrl) {
+        state.configChanges.push({
+          t: now,
+          field: "baseUrl",
+          from: t.baseUrl,
+          to: ap.baseUrl,
+        });
+        appendConfigChange(t.id, { t: now, field: "baseUrl", from: t.baseUrl, to: ap.baseUrl });
+        t.baseUrl = ap.baseUrl;
+        changed = true;
+      }
+      if (ap.apiKey && ap.apiKey !== t.apiKey) {
+        state.configChanges.push({
+          t: now,
+          field: "apiKey",
+          from: maskKey(t.apiKey),
+          to: maskKey(ap.apiKey),
+        });
+        appendConfigChange(t.id, {
+          t: now,
+          field: "apiKey",
+          from: maskKey(t.apiKey),
+          to: maskKey(ap.apiKey),
+        });
+        t.apiKey = ap.apiKey;
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.persist();
+      hub.pushWall();
     }
   }
 
   private resolveManualStored(
     s: ReturnType<typeof loadConfig>["targets"][number],
   ): ProbeTarget | null {
+    // 旧 config 无 agentId 时，从 providerName（格式 `agentName/name`）反推。
+    const agentId = s.agentId ?? this.lookupAgentIdByProviderName(s.providerName);
     return {
       id: s.id,
       source: "manual",
       providerName: s.providerName,
+      agentId,
       baseUrl: s.baseUrl ?? "",
       apiKey: s.apiKey ?? "",
       model: s.model,
@@ -134,10 +221,14 @@ class Store {
     return this.prefs;
   }
 
-  private freshState(target: ProbeTarget): TargetState {
+  private freshState(
+    target: ProbeTarget,
+    history?: { samples: Sample[]; configChanges: ConfigChange[] },
+  ): TargetState {
     return {
       target,
-      samples: [],
+      samples: history?.samples ?? [],
+      configChanges: history?.configChanges ?? [],
       probed: false,
       lastOk: false,
       lastLatencyMs: -1,
@@ -188,6 +279,8 @@ class Store {
       if (!standard && ap) standard = inferStandard(ap.kind, ap.agentId);
       // providerName 归一化为友好格式 `agentName/name`（去掉 baseUrl 消歧后缀）。
       if (ap) input.providerName = `${ap.agentName}/${ap.name}`;
+      // 保留来源 agent 标识（前端展示 logo 用）。
+      if (ap) input.agentId = ap.agentId;
     }
     // Use a unique id with timestamp to avoid clashing with auto-discovered targets.
     const id = `manual::${input.providerName}::${input.model}::${Date.now()}`;
@@ -195,6 +288,7 @@ class Store {
       id,
       source: "manual", // User-created → always manual (persisted).
       providerName: input.providerName,
+      agentId: input.agentId, // 保留来源 agent 标识（供前端显示 logo）
       baseUrl,
       apiKey,
       model: input.model,
@@ -261,6 +355,7 @@ class Store {
     }
     const existed = this.states.delete(id);
     if (existed) {
+      deleteHistory(id);
       this.persist();
       hub.pushWall();
     }
@@ -277,10 +372,14 @@ class Store {
     const state = this.states.get(id);
     if (!state) return null;
     const at = Date.now();
-    state.samples.push({ t: at, ok, latencyMs });
+    const sample = { t: at, ok, latencyMs };
+    state.samples.push(sample);
     if (state.samples.length > MAX_SAMPLES) {
       state.samples = state.samples.slice(state.samples.length - MAX_SAMPLES);
     }
+    // Persist to jsonl (fire-and-forget, errors don't break probing).
+    appendSample(id, sample);
+    trimHistory(id);
     state.probed = true;
     state.lastOk = ok;
     state.lastLatencyMs = latencyMs;
@@ -429,12 +528,15 @@ class Store {
   computeWallProjection() {
     const statuses = this.listStatus();
     const histories: Record<string, Sample[]> = {};
+    const configChanges: Record<string, ConfigChange[]> = {};
     for (const [id, s] of this.states) {
       histories[id] = s.samples;
+      configChanges[id] = s.configChanges;
     }
     return {
       targets: statuses,
       histories,
+      configChanges,
       agentProviders: this.agentProviders,
       prefs: this.prefs,
     };
@@ -458,4 +560,15 @@ class Store {
   }
 }
 
+/// Mask an API key for safe storage in configChange records.
+function maskKey(key: string): string {
+  if (!key || key.length <= 8) return "****";
+  return `${key.slice(0, 4)}…${"*".repeat(4)}`;
+}
+
 export const store = new Store();
+
+/// Periodically reload agent configs and sync credentials (every 60s).
+setInterval(() => {
+  store.reload();
+}, 60_000);

@@ -70,7 +70,8 @@ run(
 // ── 6. web → web/dist/ ──
 console.log("6/6  Building web...");
 try {
-  execSync(`${VP} -C apps/web build`, { cwd: ROOT, stdio: "inherit" });
+  // apps/web is now React + Vite (not vite-plus managed), use vite directly.
+  execSync("npx vite build", { cwd: path.join(ROOT, "apps/web"), stdio: "inherit" });
   // Vite outputs to apps/web/dist/ — copy to web/dist/ for publishing.
   const webSrc = path.join(ROOT, "apps/web/dist");
   const webDst = path.join(ROOT, "web/dist");

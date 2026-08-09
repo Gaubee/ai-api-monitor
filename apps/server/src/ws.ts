@@ -80,6 +80,7 @@ class WsHub {
       projection: "wall",
       targets: p.targets,
       histories: p.histories,
+      configChanges: p.configChanges,
       agentProviders: p.agentProviders,
       prefs: p.prefs,
     };

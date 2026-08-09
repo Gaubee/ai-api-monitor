@@ -1,12 +1,4 @@
-import { type ClassValue, clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
-
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
-
 /// 脱敏 API key：保留首 4 + 尾 4，中间省略。短 key 全掩码。
-/// 如 "sk-abcdefgh12345678wxyz" → "sk-a…wxyz"
 export function maskApiKey(key: string): string {
   if (!key) return "—";
   if (key.length <= 12) return "•".repeat(Math.min(key.length, 8));
@@ -14,7 +6,6 @@ export function maskApiKey(key: string): string {
 }
 
 /// 从完整 URL 提取 host（去协议），用于紧凑展示。
-/// 如 "https://api.openai.com/v1" → "api.openai.com/v1"
 export function hostFromUrl(url: string): string {
   try {
     return new URL(url).host + new URL(url).pathname.replace(/\/$/, "");
@@ -23,17 +14,25 @@ export function hostFromUrl(url: string): string {
   }
 }
 
-/// shadcn-svelte utility: merges a type with an optional `el` ref so components
-/// can forward a DOM element to the consumer.
-export type WithElementRef<T, U extends HTMLElement = HTMLElement> = T & {
-  el?: U;
-};
+/// 格式化延迟为可读字符串。
+export function fmtLatency(ms: number): string {
+  if (ms < 0) return "—";
+  if (ms < 1000) return `${ms}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
+}
 
-/// shadcn-svelte utility: strips the `child` snippet from a type.
-export type WithoutChild<T> = T extends { child?: unknown } ? Omit<T, "child"> : T;
+/// 格式化时间为 HH:MM。
+export function fmtTime(t: number): string {
+  return new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
 
-/// shadcn-svelte utility: strips the `children` snippet from a type.
-export type WithoutChildren<T> = T extends { children?: unknown } ? Omit<T, "children"> : T;
-
-/// shadcn-svelte utility: strips both `child` and `children`.
-export type WithoutChildrenOrChild<T> = WithoutChildren<WithoutChild<T>>;
+/// 格式化相对时间（"5m ago"）。
+export function fmtAgo(t: number): string {
+  const diff = Date.now() - t;
+  if (diff < 60_000) return "just now";
+  const min = Math.floor(diff / 60_000);
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  return `${Math.floor(hr / 24)}d ago`;
+}

@@ -1,34 +1,29 @@
 {
   "name": "@api-monitor/web",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vp dev",
-    "build": "vp build",
-    "preview": "vp preview"
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@api-monitor/shared": "workspace:*",
-    "@lucide/svelte": "^1.30.0",
-    "bits-ui": "^2.18.1",
-    "clsx": "^2.1.1",
-    "mode-watcher": "^1.1.0",
-    "motion": "^12.43.0",
-    "tailwind-merge": "^3.3.1",
-    "tailwind-variants": "^3.3.1"
+    "@carbon/charts-react": "^1.27.0",
+    "@carbon/icons-react": "^11.85.0",
+    "@carbon/react": "^1.113.0",
+    "@tanstack/react-router": "^1.130.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@internationalized/date": "^3.12.3",
-    "@sveltejs/vite-plugin-svelte": "^7.2.0",
-    "@tailwindcss/vite": "^4.3.3",
-    "@types/node": "^22.20.1",
-    "layerchart": "^2.0.4",
-    "svelte": "^5.56.1",
-    "svelte-sonner": "^1.1.1",
-    "tailwindcss": "^4.3.3",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "sass-embedded": "^1.83.0",
     "typescript": "^6.0.3",
-    "vite": "catalog:",
-    "vite-plus": "catalog:"
+    "vite": "catalog:"
   }
 }

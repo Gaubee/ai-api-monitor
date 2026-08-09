@@ -2,7 +2,7 @@
 // history.ts. Only the byte ceremony (Uint8Array labels, wholeDiv) is dropped —
 // the algorithm, thresholds, and the boundary-clamp fix are identical.
 
-import type { Sample, Bucket, PeriodKey } from "./types.ts";
+import type { Sample, Bucket, PeriodKey, ConfigChange } from "./types.ts";
 
 /// Cap on retained samples per endpoint (ring buffer). 720 covers a 1h window
 /// at a 5s cadence.
@@ -35,8 +35,14 @@ export function windowMsFor(key: PeriodKey, customDays: number, customHours: num
 /// Fold in-window samples into BUCKET_COUNT even buckets. Samples outside
 /// [now−window, now] are ignored; buckets with no samples get severity 0.
 /// A sample exactly at `now` is clamped into the last bucket (never dropped —
-/// the boundary-clamp fix).
-export function bucketizeAt(samples: readonly Sample[], windowMs: number, nowMs: number): Bucket[] {
+/// the boundary-clamp fix). Config changes within the window are placed into
+/// their corresponding bucket for chart marking.
+export function bucketizeAt(
+  samples: readonly Sample[],
+  windowMs: number,
+  nowMs: number,
+  configChanges: readonly ConfigChange[] = [],
+): Bucket[] {
   const start = nowMs - windowMs;
   const bucketMs = Math.floor(windowMs / BUCKET_COUNT);
   const buckets: Bucket[] = Array.from({ length: BUCKET_COUNT }, () => ({
@@ -46,6 +52,7 @@ export function bucketizeAt(samples: readonly Sample[], windowMs: number, nowMs:
     failCount: 0,
     total: 0,
     label: "",
+    configChanges: [],
   }));
   // Walk samples once; place each in-window sample into its bucket. avgMs
   // doubles as the running latency SUM until finalize.
@@ -62,14 +69,26 @@ export function bucketizeAt(samples: readonly Sample[], windowMs: number, nowMs:
     b.avgMs += lat >= 0 ? lat : 0;
     b.total += 1;
   }
+  // Place config changes into their corresponding bucket (same boundary logic).
+  for (const c of configChanges) {
+    const t = Math.trunc(c.t);
+    if (t < start || t > nowMs) continue;
+    const rawIdx = bucketMs <= 0 ? 0 : Math.floor((t - start) / bucketMs);
+    if (rawIdx < 0) continue;
+    const idx = rawIdx >= BUCKET_COUNT ? BUCKET_COUNT - 1 : rawIdx;
+    buckets[idx].configChanges.push(c);
+  }
   // Finalize: running sum → average, assign severity, build label.
   for (let i = 0; i < buckets.length; i++) {
     const b = buckets[i];
-    if (b.total === 0) continue;
-    const avg = Math.floor(b.avgMs / b.total);
-    const severity = failRatioSeverity(b.failCount, b.total);
     const bucketsAgo = BUCKET_COUNT - i;
     const agoMs = bucketsAgo * bucketMs;
+    if (b.total === 0) {
+      // No probes, but may still have config changes — keep them.
+      continue;
+    }
+    const avg = Math.floor(b.avgMs / b.total);
+    const severity = failRatioSeverity(b.failCount, b.total);
     buckets[i] = {
       severity,
       avgMs: avg,
@@ -77,6 +96,7 @@ export function bucketizeAt(samples: readonly Sample[], windowMs: number, nowMs:
       failCount: b.failCount,
       total: b.total,
       label: buildLabel(b.okCount, b.failCount, avg, agoMs),
+      configChanges: b.configChanges,
     };
   }
   return buckets;
